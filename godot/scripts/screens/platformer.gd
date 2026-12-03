@@ -253,6 +253,12 @@ const TIRED_EASE := 3.0
 ## growing from nothing at the range's edge to full GLIMMER_NEAR px away), the door once open.
 ## Without the lantern she gives no light of her own (it is the lantern that shines).
 const LIGHT_MIN := 0.0
+## Kyra without any light (no lantern yet): a dark silhouette.
+const DARK_KYRA := Color(0.16, 0.12, 0.24)
+## Under this energy (with the lantern) she gets cross: flushed, an anger mark, a dark cloud.
+const CROSS_AT := 0.35
+## Her size with no energy left (1 = full).
+const PMS_SMALL := 0.7
 const LIGHT_R := 0.0
 const LANTERN_MIN := 125.0
 const LANTERN_R := 275.0
@@ -2794,11 +2800,14 @@ func _draw_player() -> void:
 		"airborne": false if (p.is_recharging or in_water) else not p.is_grounded,
 		"squash": p.squash,
 		# Falling out of the arena she comes towards us: she grows.
-		"grow": _exit_grow() if exit_fall else _pull_scale(),
+		"grow": _exit_grow() if exit_fall else _pull_scale() * pms_size(),
 		# Pulled into the yellow body (the transformation) she spins slowly.
 		"spin": _pull_spin(),
+		"tint": pms_tint(),
+		"feet_k": pms_size(),
 	})
 	if is_pms():
+		_draw_pms_mood(ci)
 		if has_lantern:
 			# Her lantern floats at her side, swinging a little.
 			var lp := p.center() + Vector2(24 if p.facing_right else -24, 4 + sin(time_ms / 320.0) * 2.5)
@@ -4322,6 +4331,62 @@ func lantern_reach(e: LevelData.Ent) -> Rect2:
 
 
 ## Her light's radius at an energy (0..1): bigger with the lantern, never nothing.
+## Her colour in the maze: a dark silhouette while she has no light (before the lantern),
+## and, as her light runs low, flushed and cross (`cross_k`).
+func pms_tint() -> Color:
+	if not is_pms():
+		return Color.WHITE
+	var c := Color.WHITE
+	var lit := clampf(light_radius() / 120.0, 0, 1)
+	c = DARK_KYRA.lerp(Color.WHITE, lit)
+	return c.lerp(Color(1.0, 0.72, 0.68), 0.45 * cross_k())
+
+
+## Her size in the maze: she shrinks as her energy runs out (eased like the view's tiredness,
+## so a pickup's refill grows her back smoothly), down to PMS_SMALL.
+func pms_size() -> float:
+	if not is_pms():
+		return 1.0
+	return lerpf(1.0, PMS_SMALL, clampf(tired, 0, 1))
+
+
+## How cross she is (0..1): only with the lantern, once its light is small (energy under CROSS_AT).
+func cross_k() -> float:
+	if not is_pms() or not has_lantern or resting:
+		return 0.0
+	return clampf((CROSS_AT - pms_light) / CROSS_AT, 0, 1)
+
+
+## The cross mood: an anger mark by her head and a little dark scribble cloud over it.
+func _draw_pms_mood(ci: CanvasItem) -> void:
+	var k := cross_k()
+	if k <= 0.01:
+		return
+	var head := Vector2(p.x + p.width / 2, p.y + p.height - (p.height + 6) * pms_size())
+	var bob := sin(time_ms / 160.0) * 2.0
+	var a := clampf(k * 1.6, 0, 1)
+	# The anger mark: four short curved strokes in a cross, pulsing.
+	var mc := head + Vector2(22 if p.facing_right else -22, -12 + bob)
+	var s := 6.0 + 1.5 * sin(time_ms / 120.0)
+	var red := Color(0.86, 0.15, 0.2, a)
+	for q in 4:
+		var ang := q * PI / 2 + PI / 4
+		var dir := Vector2(cos(ang), sin(ang))
+		var side := Vector2(-dir.y, dir.x)
+		ci.draw_polyline(PackedVector2Array([mc + dir * s * 0.45 + side * s * 0.5, mc + dir * s * 1.1, mc + dir * s * 0.45 - side * s * 0.5]), red, 2.5, true)
+	# The scribble cloud over her head, darker the crosser she is.
+	if k > 0.35:
+		var cc := head + Vector2(0, -26 + bob * 0.5)
+		var ca := clampf((k - 0.35) / 0.4, 0, 1)
+		for i in 3:
+			ci.draw_circle(cc + Vector2((i - 1) * 9.0, (1 - absi(i - 1)) * -4.0), 8.0, Color(0.22, 0.18, 0.3, 0.85 * ca))
+		var pts := PackedVector2Array()
+		for j in 12:
+			var u := j / 11.0
+			pts.append(cc + Vector2(-12 + 24 * u, sin(u * 18.0 + time_ms / 90.0) * 3.5))
+		ci.draw_polyline(pts, Color(0.95, 0.9, 1.0, 0.8 * ca), 1.5, true)
+
+
 func light_for(energy: float) -> float:
 	var k := clampf(energy, 0, 1)
 	return lerpf(LANTERN_MIN, LANTERN_R, k) if has_lantern else lerpf(LIGHT_MIN, LIGHT_R, k)

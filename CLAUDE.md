@@ -291,7 +291,7 @@ never opens the DialogBox); `jackpot` → `Game.checkpoint`; `mg11` (`_hit_trigg
 `wheel_done`) → Main `_set_state("mg11")` + `FertilityWheel` (the climb is inactive: nothing moves, the board
 doesn't rise; the intro `MG11_HINT` is the minigame's hint panel) → `_mg11_done` → `Platformer.after_wheel()`
 (she goes on where she was, `rise_wait` = `RISE_GRACE`, `mg11_after` on the board);
-`climb_top` → 2 s → 3E on the board → `board_dialog_done("3E")` → the transformation into
+`climb_top` → 2 s → 3E in the DialogBox (with its button) → the transformation into
 the PMS maze (`_into_pms`, see "Level 4" below; `_run_id` guarded). The map has no dialog letters; one painted in the editor plays on
 the board (`_hit_trigger`), painted `mg*` (but `mg11`) / boss / wave / gate triggers do nothing here. Dev menu column
 "3 · Jackpot climb" (`checkpoint5`; "The wheel" = `climb_wheel`), web `?climb=1` / `?climb=top` / `?mg=mg11` (the
@@ -516,6 +516,10 @@ of her light is `light_for(energy)`: without the lantern none (`LIGHT_MIN` = `LI
 `LIGHT_DRAIN` per s while she moves or jumps (full → spent in 55 s of play), `LIGHT_DRAIN_STILL` standing still,
 not in dialogs; `tired_k()` (1 … 1 + `PMS_TIRED`) grows the view's sway and the blobs' wobble as it drops (from
 `tired`, the spent energy eased at `TIRED_EASE`, so a pickup's refill doesn't snap the view).
+Kyra herself: without any light (before the lantern) a dark silhouette (`pms_tint`, `DARK_KYRA`, PlayerArt
+option `tint`); she shrinks as the energy runs out (`pms_size`, down to `PMS_SMALL`, eased by `tired`, feet
+kept on the ground: option `feet_k`) and below `CROSS_AT` with the lantern gets cross (`cross_k`: flushed,
+an anger mark and a scribble cloud, `_draw_pms_mood`).
 **Rest** (Shift / 🔴 held on the ground, `_update_rest`): `resting` → she sits, left / right and the jump are
 ignored; after `REST_DELAY` (0.4 s, `rest_filling()`) the energy comes back `REST_FILL` (20 %/s), `rest_k` 0..1
 eases in (the haze and the sway calm). Letting go (or a dialog, losing the ground) ends it.
@@ -561,8 +565,8 @@ Dialog letters b/c/d/e → SB..SE; SF = the LH wave starts (trigger `wave`), SG 
 ## Phase announcements (all four levels)
 
 `scripts/ui/phase_board.gd` (`PhaseBoard`): every level opens by naming its phase of the cycle in the
-same way, a board where the dialog box is (the dialog-box panel, a portrait, the casino marquee lighting
-up bulb by bulb) with a big title and a sub-line: `CAVE_PHASE_NEW` / `_SUB` ("Phase: menstruation"; Main
+same way, a board where the dialog box is (a plain dialog-box panel and a portrait; the casino marquee
+lighting up bulb by bulb only on the climb's own board) with a big title and a sub-line: `CAVE_PHASE_NEW` / `_SUB` ("Phase: menstruation"; Main
 `_start_level`, checkpoint ≤ 1 and not a retry; 1A waits for it), `RUN_PHASE_*` ("New phase: follicular";
 `ForestRunner.announce_phase`, the run waits, then `phase_done` → 2A), `CLIMB_PHASE_*` (on the climb's own
 board, `PlatformerHud._draw_board` uses `PhaseBoard.draw_title` / `draw_marquee`, `Platformer.PHASE_TIME`; from the run by `_into_climb`, from the title / its start by `_start_climb` → `_start_level`, `_climb_announce`),

@@ -196,6 +196,10 @@ func _draw() -> void:
 	Draw.text_center(self, Text.font, Vector2(533, NOTE_Y), note, Draw.fit_size(Text.font, note, TEXT_W, 15, 13), Color("#e9d5ff", 0.9 * ck))
 
 
+## How far the "~" is lowered so it sits in the middle of the digits (px).
+const TILDE_DROP := 7.0
+
+
 ## The ring of the 28 days in the wheel's colours, a marker going round it (the cycle
 ## comes round again) and "~28 days" in the middle.
 func _draw_ring(a: float) -> void:
@@ -222,7 +226,13 @@ func _draw_ring(a: float) -> void:
 	draw_circle(m, 9.0, Color(1, 1, 1, 0.35 * a))
 	draw_circle(m, 5.5, Color(1, 1, 1, a))
 	var fb: Font = Text.font_bold
-	Draw.text_center(self, fb, RING_C + Vector2(0, -8), "~28", 28, Color("#fef3c7", a))
+	# "~28": the font's tilde sits high, so it is drawn on its own, lowered to the
+	# middle of the digits.
+	var tw := fb.get_string_size("~", HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
+	var nw := fb.get_string_size("28", HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
+	var x0 := RING_C.x - (tw + nw) / 2
+	Draw.text_center(self, fb, Vector2(x0 + tw / 2, RING_C.y - 8 + TILDE_DROP), "~", 28, Color("#fef3c7", a))
+	Draw.text_center(self, fb, Vector2(x0 + tw + nw / 2, RING_C.y - 8), "28", 28, Color("#fef3c7", a))
 	var days := Text.plain(Text.t("END_DAYS"))
 	Draw.text_center(self, Text.font, RING_C + Vector2(0, 22), days, Draw.fit_size(Text.font, days, RING_IN * 2 - 30, 15, 11), Color("#e9d5ff", a))
 

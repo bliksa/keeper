@@ -351,7 +351,17 @@ func _draw_card(fb: Font) -> void:
 	var day_fmt := Text.plain(Text.t("MG11_DAY"))
 	var day_txt := day_fmt % result_day if day_fmt.contains("%d") else "%s %d" % [day_fmt, result_day]
 	draw_circle(Vector2(x + 16, r.position.y + 36), 15, Color(day_color(result_day), k))
-	draw_string(fb, Vector2(x + 42, r.position.y + 46), day_txt, HORIZONTAL_ALIGNMENT_LEFT, w - 42, 28, ink)
+	# KeeperDyslexic keeps OpenDyslexic's wide air after a "." (it only pulled the dot to
+	# its number): "11. deň" would read as two spaces, so the word after the dot is set
+	# at a narrow gap.
+	var dot := day_txt.find(". ")
+	if dot >= 0:
+		var head := day_txt.substr(0, dot + 1)
+		var hw := fb.get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
+		draw_string(fb, Vector2(x + 42, r.position.y + 46), head, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, ink)
+		draw_string(fb, Vector2(x + 42 + hw + 6, r.position.y + 46), day_txt.substr(dot + 2), HORIZONTAL_ALIGNMENT_LEFT, w - 48 - hw, 28, ink)
+	else:
+		draw_string(fb, Vector2(x + 42, r.position.y + 46), day_txt, HORIZONTAL_ALIGNMENT_LEFT, w - 42, 28, ink)
 	draw_string(fb, Vector2(x, r.position.y + 82), Text.plain(Text.t(phase_key(result_day))), HORIZONTAL_ALIGNMENT_LEFT, w, 16, Color("#4a7d7b", k))
 	var vk := verdict_key(result_day)
 	var title := Text.plain(Text.t(vk))

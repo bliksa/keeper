@@ -99,6 +99,10 @@ static func draw(ci: CanvasItem, p: PlayerBody, time_ms: float, big_ring := fals
 	if dead: off_y = 22 * k_scale
 	if hanging: off_y = 45 * k_scale
 	var origin := Vector2(p.x + p.width / 2, p.y + p.height / 2 + off_y)
+	# o.feet_k: a size whose feet stay on the ground (the PMS maze shrinks her: she stands, not floats).
+	var feet_k: float = o.get("feet_k", 1.0)
+	if feet_k != 1.0:
+		origin.y += 30.0 * scale * (1.0 - feet_k)
 
 	# Which animation, and how its frame is chosen: "progress" (walk cycle),
 	# a fixed period in ms (idle 360, sit/pain 240) or "fps" (poses).
@@ -153,7 +157,8 @@ static func draw(ci: CanvasItem, p: PlayerBody, time_ms: float, big_ring := fals
 	if tex:
 		var k := SPRITE_H / tex.get_height()
 		var w := tex.get_width() * k
-		ci.draw_texture_rect(tex, Rect2(-w / 2, 30 - SPRITE_H + lift, w, SPRITE_H), false)
+		# o.tint: a colour over her (the PMS maze: a dark silhouette without light, flushed when cross).
+		ci.draw_texture_rect(tex, Rect2(-w / 2, 30 - SPRITE_H + lift, w, SPRITE_H), false, o.get("tint", Color.WHITE))
 	ci.draw_set_transform(origin, 0.0, Vector2.ONE)
 	if p.is_breathing > 0:
 		var max_r := 400.0 if big_ring else 200.0

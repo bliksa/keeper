@@ -310,7 +310,8 @@ func _run() -> void:
 	Text.language = lang0
 	Game.control_mode = mode0
 	check(board_long.is_empty(), "every board dialog (3A..3E) fits the board's text area (smallest size %d) %s" % [board_smallest, str(board_long)])
-	check(["3A", "3B", "3C", "3D", "3E", "3F"].all(func(id): return Text.dialogs.has(id) and not Text.dialogs[id].has("buttons")), "the climb's dialogs have no buttons")
+	check(["3A", "3B", "3C", "3D", "3F"].all(func(id): return Text.dialogs.has(id) and not Text.dialogs[id].has("buttons")), "the climb's dialogs have no buttons")
+	check(Text.dialogs.has("3E") and Text.dialogs["3E"].has("buttons"), "the climb's end (3E) is a normal dialog with a button")
 
 	step("game font")
 	# KeeperDyslexic is the default font of every player-facing text: Text.font(_bold)
@@ -1263,18 +1264,10 @@ func _run() -> void:
 	await _go_trigger(pf, "climb_top")
 	await frames(3)
 	check(pf.climb_won and pf.summit_timer > 0, "the top of the climb (E) is reached")
-	var end_talk := await until(func(): return pf.board_talking("3E"), 4)
-	check(end_talk and not node_box().is_open() and not pf.dialog_open and main.state == "platformer", "at the top 3E talks on the board (no dialog box, no buttons)")
-	var end_speakers: Array = []
-	var guard5 := 0
-	while is_instance_valid(pf) and main.platformer == pf and pf.prerod_t < 0 and guard5 < 20:
-		guard5 += 1
-		if pf.board_talking():
-			if not end_speakers.has(pf.board_talk.speaker):
-				end_speakers.append(pf.board_talk.speaker)
-			pf.board_talk.t = pf.board_talk.dur
-		await frames(3)
-	check(end_speakers.has("Kyra") and end_speakers.has("Estrogenka"), "3E's parts show their speakers on the board %s" % str(end_speakers))
+	var end_box := await until(func(): return node_box().node_id() == "3E", 4)
+	check(end_box and not pf.board_talking("3E"), "at the top 3E opens in the dialog box (with its button, not timed on the board)")
+	await finish_dialog("3E")
+	await frames(3)
 
 	step("the transformation (the climb's end → the PMS maze)")
 	check(pf.prerod_t >= 0 and pf.hold_input and main.platformer == pf, "after 3E the transformation starts (no control)")
@@ -1339,6 +1332,7 @@ func _run() -> void:
 	check(maze_on and Game.level == Game.PMS_ID and main.state == "platformer", "the PMS maze (level 6) comes in")
 	var pms: Platformer = main.platformer
 	check(pms.view_flip == 1.0 and pms.warm > 0.9 and pms.warm_t >= 0 and pms._world.modulate.b < 0.7, "the maze starts upside down inside the yellow body (warm amber)")
+	await until(func(): return pms._dark.visible, 1)
 	check(pms._dark.visible and pms.light_radius() > 1000, "the arrival: the warm light still fills the screen (%d px)" % pms.light_radius())
 	await frames(2)
 	check(not is_instance_valid(pf), "the climb is gone")
@@ -1382,6 +1376,8 @@ func _run() -> void:
 		g6 += 1
 		if tpf.board_talking():
 			tpf.board_talk.t = tpf.board_talk.dur
+		if node_box().node_id() == "3E":
+			await finish_dialog("3E")
 		await frames(2)
 	check(is_instance_valid(tpf) and tpf.prerod_phase() == "luteum", "the developer Transformation plays the sequence (%s)" % (tpf.prerod_phase() if is_instance_valid(tpf) else "-"))
 	_key(KEY_ESCAPE, true)
@@ -3522,6 +3518,14 @@ func _pms_light(pf: Platformer, events: Array) -> void:
 	var plain_low := pf.light_for(0.1)
 	pf.has_lantern = true
 	check(plain_full == Platformer.LIGHT_R and pf.light_for(1.0) == Platformer.LANTERN_R and pf.light_for(1.0) > plain_full + 90 and pf.light_for(0.1) > plain_low, "the lantern raises the light at every energy")
+	check(pf.pms_size() < 0.9 and pf.cross_k() > 0.5 and pf.pms_tint().g < 0.95, "low energy: she shrinks and gets cross (size %.2f, cross %.2f)" % [pf.pms_size(), pf.cross_k()])
+	pf.has_lantern = false
+	var lit_was := pf.light_r
+	pf.light_r = 0.0
+	var tint_dark := pf.pms_tint()
+	pf.light_r = lit_was
+	pf.has_lantern = true
+	check(tint_dark.v < 0.4 and pf.cross_k() > 0.5, "without any light she is a dark silhouette (%s)" % str(tint_dark))
 	check(pf.tired_k() > sway_full + 0.3, "tired, the world sways a bit more (%.2f → %.2f)" % [sway_full, pf.tired_k()])
 	check(pf.hud.hint_lines() == ["HINT_PMS_REST"], "low energy: the hint to rest %s" % str(pf.hud.hint_lines()))
 	var x0 := pf.p.x

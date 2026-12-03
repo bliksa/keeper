@@ -960,19 +960,19 @@ func _on_trigger(name: String) -> void:
 				Game.reset_run()
 				_go_title())
 		"climb_top":
-			# The jackpot climb's top: the jackpot shows (platformer), then 3E talks on the
-			# board (no dialog box, no buttons), then the title.
+			# The jackpot climb's top: the jackpot shows (platformer), then 3E in the dialog box
+			# with its button (the climb is over: no more timed board talk), then the
+			# transformation.
 			Game.checkpoint = 5
 			var run5 := _run_id
 			await get_tree().create_timer(2.0).timeout
 			if run5 != _run_id or platformer == null or not platformer.is_climb():
 				return
 			var pf := platformer
-			pf.board_dialog_done.connect(func(id: String):
-				if id == "3E" and run5 == _run_id and platformer == pf:
+			_dialog("3E", func():
+				if run5 == _run_id and platformer == pf:
 					# The transformation into the last level (the PMS maze).
 					_into_pms(pf))
-			pf.board_dialog("3E")
 		"pms_item_1", "pms_item_2", "pms_item_3":
 			# The PMS maze: each comfort item has its self-care tip (4B, 4C, 4D; by which
 			# item, in any order); after the third one, whichever it is, 4F: the door is open.

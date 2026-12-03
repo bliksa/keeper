@@ -40,7 +40,8 @@ static func tick(n: Dictionary, dt: float) -> Dictionary:
 	return n
 
 
-## The whole board with the note (levels that have no board of their own). t: a clock in ms.
+## The note in a plain dialog box (levels that have no board of their own: the cave, the run, the
+## maze; the casino's marquee and gold trim belong to the jackpot climb only). t: a clock in ms.
 static func draw(ci: CanvasItem, n: Dictionary, t: float, speaker := "Estrogenka") -> void:
 	if not showing(n):
 		return
@@ -50,8 +51,9 @@ static func draw(ci: CanvasItem, n: Dictionary, t: float, speaker := "Estrogenka
 	var a := clampf(nt / 0.25, 0, 1) * clampf((dur - nt) / 0.3, 0, 1)
 	ci.draw_rect(Rect2(r.position - Vector2(0, 10), Vector2(r.size.x, 10)), Color(0, 0, 0, 0.12 * a))
 	ci.draw_rect(r, Color(DialogBox.PANEL_BG, DialogBox.PANEL_BG.a * a))
-	var av := Rect2(16, r.position.y + 18, r.size.y - 34, r.size.y - 34)
-	Draw.panel(ci, av, Color(DialogBox.PANEL_BG.darkened(0.06), a), 12, Color("#fbbf24", a), 3)
+	# The avatar frame as the dialog box draws it (DialogBox._ready).
+	var av := Rect2(16, r.position.y + 16, r.size.y - 32, r.size.y - 32)
+	Draw.panel(ci, av, Color(DialogBox.PANEL_BG.darkened(0.06), a), 12)
 	var tex := SpriteArt.portrait(speaker, t)
 	if tex:
 		var ts := tex.get_size()
@@ -59,7 +61,6 @@ static func draw(ci: CanvasItem, n: Dictionary, t: float, speaker := "Estrogenka
 		var src := Rect2((ts - (av.size - Vector2(8, 8)) / k) / 2, (av.size - Vector2(8, 8)) / k)
 		ci.draw_texture_rect_region(tex, av.grow(-4), src, Color(1, 1, 1, a))
 	draw_title(ci, Text.font_bold, n, r, t)
-	draw_marquee(ci, r, t, n, true, a)
 
 
 ## The title popping in and the sub-line under it, both fading out at the end.
