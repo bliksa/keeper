@@ -3,7 +3,7 @@ extends Minigame
 ## Minigame 3 ("Potrubie"): rotate pipes so water reaches Kyra and coffee
 ## goes to the trash. Port of the web `h2` component (same 5 layouts).
 
-const N := 4
+const ID := "mg3"
 const BOARD := 320.0
 const PAD := 8.0
 const GAP := 4.0
@@ -16,20 +16,10 @@ const SHAPES := {
 	"cross": [true, true, true, true],
 }
 
-## Each layout: 16 cells row by row as [type, rotation]. A random layout is
-## picked and every non-empty piece gets a random rotation.
-const LAYOUTS := [
-	[["empty", 0], ["empty", 0], ["empty", 0], ["empty", 0], ["straight", 1], ["corner", 2], ["corner", 1], ["straight", 1],
-	 ["corner", 2], ["corner", 0], ["corner", 3], ["corner", 1], ["corner", 0], ["straight", 1], ["straight", 1], ["corner", 3]],
-	[["empty", 0], ["empty", 0], ["empty", 0], ["empty", 0], ["straight", 1], ["straight", 1], ["straight", 1], ["straight", 1],
-	 ["corner", 2], ["empty", 0], ["empty", 0], ["corner", 1], ["corner", 0], ["straight", 1], ["straight", 1], ["corner", 3]],
-	[["corner", 1], ["straight", 1], ["straight", 1], ["corner", 2], ["corner", 3], ["empty", 0], ["empty", 0], ["corner", 0],
-	 ["straight", 1], ["straight", 1], ["straight", 1], ["straight", 1], ["empty", 0], ["empty", 0], ["empty", 0], ["empty", 0]],
-	[["corner", 1], ["corner", 2], ["empty", 0], ["empty", 0], ["corner", 3], ["corner", 0], ["straight", 1], ["straight", 1],
-	 ["straight", 1], ["corner", 2], ["corner", 1], ["straight", 1], ["empty", 0], ["corner", 0], ["corner", 3], ["empty", 0]],
-	[["empty", 0], ["corner", 1], ["corner", 2], ["empty", 0], ["straight", 1], ["corner", 3], ["corner", 0], ["straight", 1],
-	 ["corner", 2], ["corner", 1], ["straight", 1], ["straight", 1], ["corner", 0], ["corner", 3], ["empty", 0], ["empty", 0]],
-]
+## The layouts come from data/minigames/mg3.json (MinigameData, Developer mode > Minigames).
+var LAYOUTS: Array = MinigameData.content(ID, "layouts")
+## Cells per side of the board: from the layout played (N × N cells).
+var N := 4
 
 var cells: Array = [] # [{type, rot, shown_rot}]
 var cursor := 0
@@ -37,12 +27,43 @@ var solved := false
 var _glow := 0.0
 
 
+## What Developer mode > Minigames can tune (MinigameData).
+static func data_schema() -> Dictionary:
+	return {
+		"content": [
+			{"key": "layouts", "tip": "Boards (one is picked at random): N × N cells row by row as [type, rotation], type empty / straight / corner / cross, rotation 0–3 (quarter turns). Water enters left of row 1 and must leave right of row 1 (to Kyra), coffee row 2 to the trash. Every non-empty piece starts at a random rotation.",
+				"default": [
+			[["empty", 0], ["empty", 0], ["empty", 0], ["empty", 0], ["straight", 1], ["corner", 2], ["corner", 1], ["straight", 1],
+			 ["corner", 2], ["corner", 0], ["corner", 3], ["corner", 1], ["corner", 0], ["straight", 1], ["straight", 1], ["corner", 3]],
+			[["empty", 0], ["empty", 0], ["empty", 0], ["empty", 0], ["straight", 1], ["straight", 1], ["straight", 1], ["straight", 1],
+			 ["corner", 2], ["empty", 0], ["empty", 0], ["corner", 1], ["corner", 0], ["straight", 1], ["straight", 1], ["corner", 3]],
+			[["corner", 1], ["straight", 1], ["straight", 1], ["corner", 2], ["corner", 3], ["empty", 0], ["empty", 0], ["corner", 0],
+			 ["straight", 1], ["straight", 1], ["straight", 1], ["straight", 1], ["empty", 0], ["empty", 0], ["empty", 0], ["empty", 0]],
+			[["corner", 1], ["corner", 2], ["empty", 0], ["empty", 0], ["corner", 3], ["corner", 0], ["straight", 1], ["straight", 1],
+			 ["straight", 1], ["corner", 2], ["corner", 1], ["straight", 1], ["empty", 0], ["corner", 0], ["corner", 3], ["empty", 0]],
+			[["empty", 0], ["corner", 1], ["corner", 2], ["empty", 0], ["straight", 1], ["corner", 3], ["corner", 0], ["straight", 1],
+			 ["corner", 2], ["corner", 1], ["straight", 1], ["straight", 1], ["corner", 0], ["corner", 3], ["empty", 0], ["empty", 0]],
+		]},
+		],
+		"texts": ["DIA_028"],
+	}
+
+
+## Cells per side of a layout (it has N × N cells).
+static func side_of(layout: Array) -> int:
+	return maxi(1, int(roundf(sqrt(float(layout.size())))))
+
+
 func _ready() -> void:
 	super()
+	if LAYOUTS.is_empty():
+		LAYOUTS = MinigameData.default_of(ID, "content", "layouts").duplicate(true)
 	var layout: Array = LAYOUTS.pick_random()
+	N = side_of(layout)
 	for c in layout:
-		var rot: int = c[1] if c[0] == "empty" else randi_range(0, 3)
-		cells.append({"type": c[0], "rot": rot, "shown": float(rot)})
+		var kind: String = str(c[0]) if SHAPES.has(str(c[0])) else "empty"
+		var rot: int = int(c[1]) if kind == "empty" else randi_range(0, 3)
+		cells.append({"type": kind, "rot": rot, "shown": float(rot)})
 	_send_hint()
 	_check()
 
@@ -66,7 +87,7 @@ func _openings(c: Dictionary) -> Array:
 ## Follow the pipe from cell (x, y) entering with direction dir (0 up, 1 right, 2 down, 3 left).
 func _trace(x: int, y: int, dir: int) -> Variant:
 	var steps := 0
-	while x >= 0 and x < N and y >= 0 and y < N and steps < 20:
+	while x >= 0 and x < N and y >= 0 and y < N and steps < N * N + 4:
 		var c: Dictionary = cells[y * N + x]
 		var o := _openings(c)
 		var came := (dir + 2) % 4
@@ -95,8 +116,8 @@ func _trace(x: int, y: int, dir: int) -> Variant:
 func _check() -> void:
 	var water = _trace(0, 1, 1)
 	var coffee = _trace(0, 2, 1)
-	var ok_w: bool = water != null and water == Vector3i(4, 1, 1)
-	var ok_c: bool = coffee != null and coffee == Vector3i(4, 2, 1)
+	var ok_w: bool = water != null and water == Vector3i(N, 1, 1)
+	var ok_c: bool = coffee != null and coffee == Vector3i(N, 2, 1)
 	if ok_w and ok_c and not solved:
 		solved = true
 		_glow = 1.0

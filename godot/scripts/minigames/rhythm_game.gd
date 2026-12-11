@@ -4,19 +4,41 @@ extends Minigame
 ## towards the ring; press jump / confirm / click when a beat is inside it.
 ## In the follicular phase the body has more energy, so it likes moving.
 
-const PERIOD := 0.65
-const SPEED := 420.0
-const WINDOW := 0.15
-const NEED := 10
+const ID := "mg6"
+## Tempo, window and goal come from data/minigames/mg6.json (MinigameData, Developer mode > Minigames).
+var PERIOD: float = MinigameData.num(ID, "period")
+var SPEED: float = MinigameData.num(ID, "speed")
+var WINDOW: float = MinigameData.num(ID, "window")
+var NEED: int = MinigameData.int_of(ID, "need")
+var LEAD_IN: float = MinigameData.num(ID, "lead_in")
 const TARGET_X := 300.0
 const LINE_Y := 190.0
+
+
+## What Developer mode > Minigames can tune (MinigameData).
+static func data_schema() -> Dictionary:
+	return {
+		"params": [
+			{"key": "need", "default": 10, "min": 1, "max": 50, "step": 1, "tip": "Beats to catch to fill the energy bar"},
+			{"key": "period", "default": 0.65, "min": 0.35, "max": 2.0, "step": 0.05, "tip": "Seconds between beats (the tempo)"},
+			{"key": "speed", "default": 420.0, "min": 150.0, "max": 900.0, "step": 10.0, "tip": "How fast the beats travel to the ring (px/s)"},
+			{"key": "window", "default": 0.15, "min": 0.05, "max": 0.3, "step": 0.01, "tip": "Seconds before / after a beat that still count as a hit (keep under half the period)"},
+			{"key": "lead_in", "default": 1.5, "min": 0.5, "max": 5.0, "step": 0.1, "tip": "Seconds before the first beat reaches the ring"},
+		],
+		"assets": [
+			{"key": "done", "kind": "sound", "default": "finished.wav", "tip": "The energy bar is full"},
+			{"key": "miss", "kind": "sound", "default": "click.wav", "tip": "A press with no beat in the ring"},
+		],
+		"texts": ["MG6_"],
+	}
 
 
 ## Texts that don't fit their place in the current language ([] = all fit; the tests):
 ## the energy counter and the misses share the bar's width (752 px); the keys line.
 static func fit_problems() -> Array:
 	var out: Array = []
-	var w := Text.font_bold.get_string_size("%s  %d / %d" % [Text.plain(Text.t("MG6_ENERGY")), NEED, NEED], HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x \
+	var need := MinigameData.int_of(ID, "need")
+	var w := Text.font_bold.get_string_size("%s  %d / %d" % [Text.plain(Text.t("MG6_ENERGY")), need, need], HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x \
 		+ Text.font.get_string_size("%s %d" % [Text.plain(Text.t("MG6_MISSES")), 99], HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 24
 	if w > 832 - 80:
 		out.append("MG6 energy + misses (%d px)" % int(w))
@@ -50,7 +72,7 @@ func _send_hint() -> void:
 
 
 func _beat_time(i: int) -> float:
-	return 1.5 + i * PERIOD
+	return LEAD_IN + i * PERIOD
 
 
 ## The player pressed: hit if a beat is inside the ring.
@@ -59,7 +81,7 @@ func tap() -> void:
 		return
 	var best := -1
 	var best_d := WINDOW
-	var near := int(roundf((_time - 1.5) / PERIOD))
+	var near := int(roundf((_time - LEAD_IN) / PERIOD))
 	for i in range(maxi(0, near - 1), near + 2):
 		if _done_beats.has(i):
 			continue
@@ -73,12 +95,12 @@ func tap() -> void:
 		_flash = 0.3
 		Audio.play_sfx("cink-%02d.wav" % (1 + hits % 11), 0.5)
 		if hits >= NEED:
-			Audio.play_sfx("finished.wav")
+			Audio.play_sfx(MinigameData.sfx(ID, "done"))
 			finish(1.2)
 	else:
 		misses += 1
 		_miss_flash = 0.3
-		Audio.play_sfx("click.wav", 0.2)
+		Audio.play_sfx(MinigameData.sfx(ID, "miss"), 0.2)
 
 
 func _gui_input(event: InputEvent) -> void:

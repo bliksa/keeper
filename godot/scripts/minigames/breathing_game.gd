@@ -3,7 +3,16 @@ extends Minigame
 ## Forest minigame: 6 calm breathing cycles — hold ▲ 4 s (inhale), release
 ## 2 s (hold), hold ▼ 6 s (exhale). Port of the web `f2` component.
 
-const CYCLES := 6
+const ID := "mg1"
+## Cycles and timings come from data/minigames/mg1.json (MinigameData, Developer mode > Minigames).
+var CYCLES: int = MinigameData.int_of(ID, "cycles")
+var INHALE: float = MinigameData.num(ID, "inhale_s")
+var HOLD: float = MinigameData.num(ID, "hold_s")
+var EXHALE: float = MinigameData.num(ID, "exhale_s")
+var MISTAKE: float = MinigameData.num(ID, "mistake_s")
+var IDLE: float = MinigameData.num(ID, "idle_s")
+var ARROW_CYCLES: int = MinigameData.int_of(ID, "arrow_cycles")
+var COUNTDOWN_CYCLES: int = MinigameData.int_of(ID, "countdown_cycles")
 ## Below the dialog, which sits at the top here (Kyra in the forest stays visible).
 const CENTER := Vector2(842, 360)
 const DOT_R := 140.0
@@ -23,6 +32,27 @@ var _idle_ms := 0.0
 var _spin := 0.0
 var _pop := {}
 var _intro_voice_played := false
+
+
+## What Developer mode > Minigames can tune (MinigameData).
+static func data_schema() -> Dictionary:
+	return {
+		"params": [
+			{"key": "cycles", "default": 6, "min": 1, "max": 12, "step": 1, "tip": "Calm breathing cycles to finish (the dots in the ring)"},
+			{"key": "inhale_s", "default": 4.0, "min": 1.0, "max": 10.0, "step": 0.5, "tip": "Seconds to hold UP (breathe in)"},
+			{"key": "hold_s", "default": 2.0, "min": 0.5, "max": 10.0, "step": 0.5, "tip": "Seconds with no key (hold the breath)"},
+			{"key": "exhale_s", "default": 6.0, "min": 1.0, "max": 12.0, "step": 0.5, "tip": "Seconds to hold DOWN (breathe out)"},
+			{"key": "mistake_s", "default": 1.5, "min": 0.3, "max": 5.0, "step": 0.1, "tip": "Seconds of wrong keys before the cycle is lost (and one dot with it)"},
+			{"key": "idle_s", "default": 10.0, "min": 3.0, "max": 60.0, "step": 1.0, "tip": "Seconds of waiting before a finished dot is lost again"},
+			{"key": "arrow_cycles", "default": 2, "min": 0, "max": 12, "step": 1, "tip": "First cycles with arrows in the ball"},
+			{"key": "countdown_cycles", "default": 2, "min": 0, "max": 12, "step": 1, "tip": "Cycles after the arrows with a seconds countdown in the ball"},
+		],
+		"assets": [
+			{"key": "cycle_ok", "kind": "sound", "default": "breathok.wav", "tip": "A cycle finished"},
+			{"key": "cycle_lost", "kind": "sound", "default": "breathoff.wav", "tip": "Wrong keys for too long: the cycle is lost"},
+		],
+		"texts": ["DIA_B"],
+	}
 
 
 func _ready() -> void:
@@ -70,7 +100,7 @@ func _process(delta: float) -> void:
 			_idle_ms = 0
 		else:
 			_idle_ms += ms
-			if _idle_ms > 10000:
+			if _idle_ms > IDLE * 1000.0:
 				_idle_ms = 0
 				if cycles > 0:
 					cycles -= 1
@@ -89,19 +119,19 @@ func _process(delta: float) -> void:
 	var bad := false
 	match phase:
 		"inhale":
-			progress += ms / 4000.0
+			progress += ms / (INHALE * 1000.0)
 			bad = not (up and not down)
 			if progress >= 1:
 				phase = "hold"
 				progress = 0
 		"hold":
-			progress += ms / 2000.0
+			progress += ms / (HOLD * 1000.0)
 			bad = up or down
 			if progress >= 1:
 				phase = "exhale"
 				progress = 0
 		"exhale":
-			progress += ms / 6000.0
+			progress += ms / (EXHALE * 1000.0)
 			bad = not (down and not up)
 			if progress >= 1:
 				cycles += 1
@@ -112,7 +142,7 @@ func _process(delta: float) -> void:
 				else:
 					hint_key = Text.dialogs.get("0D", {}).get("parts", [{"text": "0D1"}])[0].text
 					finish(0.5)
-				Audio.play_sfx("breathok.wav", 0.6)
+				Audio.play_sfx(MinigameData.sfx(ID, "cycle_ok"), 0.6)
 				phase = "inhale"
 				progress = 0
 				_err_ms = 0
@@ -121,8 +151,8 @@ func _process(delta: float) -> void:
 				fail_count = 0
 	if bad:
 		_err_ms += ms
-		if _err_ms > 1500:
-			Audio.play_sfx("breathoff.wav", 0.6)
+		if _err_ms > MISTAKE * 1000.0:
+			Audio.play_sfx(MinigameData.sfx(ID, "cycle_lost"), 0.6)
 			cycles = maxi(0, cycles - 1)
 			lost_dot = cycles
 			_pop[cycles] = 0.3
@@ -173,22 +203,16 @@ func _draw() -> void:
 		"exhale": s = 1.5 - progress * 0.5
 	draw_circle(CENTER + Vector2(0, 4), 64 * s + 6, Color(0, 0, 0, 0.15 * a))
 	draw_circle(CENTER, 64 * s, Color(RUST if is_error else TEAL, a))
-	# Centre label: arrows for the first two cycles, countdown for cycles 3–4.
-	if cycles >= 2 and cycles < 4 and not waiting:
-		var n := 1
-		var total := 1
+	# Centre label: arrows for the first ARROW_CYCLES cycles, then a countdown for COUNTDOWN_CYCLES.
+	if cycles >= ARROW_CYCLES and cycles < ARROW_CYCLES + COUNTDOWN_CYCLES and not waiting:
+		var secs := INHALE
 		match phase:
-			"inhale":
-				n = ceili(4 - progress * 4)
-				total = 4
-			"hold":
-				n = ceili(2 - progress * 2)
-				total = 2
-			"exhale":
-				n = ceili(6 - progress * 6)
-				total = 6
+			"hold": secs = HOLD
+			"exhale": secs = EXHALE
+		var n := ceili(secs - progress * secs)
+		var total := ceili(secs)
 		Draw.text_center(self, Text.font_bold, CENTER, str(n), 72 if n == total else 48, Color(1, 1, 1, a))
-	elif cycles < 2:
+	elif cycles < ARROW_CYCLES:
 		var bob := sin(Time.get_ticks_msec() / 160.0) * 8 if waiting else 0.0
 		var c := CENTER + Vector2(0, bob)
 		var col := Color(1, 1, 1, a)
