@@ -3,8 +3,10 @@ extends Minigame
 ## Minigame 2 ("Matica"): put the 15 chocolate pieces back in order by
 ## swapping two at a time. Port of the web `d2` component.
 
-const COLS := 5
-const ROWS := 3
+const ID := "mg2"
+## Board size and its art come from data/minigames/mg2.json (MinigameData, Developer mode > Minigames).
+var COLS: int = MinigameData.int_of(ID, "cols")
+var ROWS: int = MinigameData.int_of(ID, "rows")
 const TILE := 80.0
 const GAP := 4.0
 const PAD := 12.0
@@ -17,9 +19,25 @@ var _solve_flash := 0.0
 var _choco: Texture2D
 
 
+## What Developer mode > Minigames can tune (MinigameData).
+static func data_schema() -> Dictionary:
+	return {
+		"params": [
+			{"key": "cols", "default": 5, "min": 2, "max": 8, "step": 1, "tip": "Columns of chocolate pieces"},
+			{"key": "rows", "default": 3, "min": 2, "max": 4, "step": 1, "tip": "Rows of chocolate pieces"},
+		],
+		"assets": [
+			{"key": "chocolate", "kind": "image", "default": "res://assets/images/choco.png", "tip": "The whole bar, shown while the dialog talks"},
+			{"key": "swap", "kind": "sound", "default": "click.wav", "tip": "Two pieces swapped"},
+			{"key": "solved", "kind": "sound", "default": "finished.wav", "tip": "The bar is whole again"},
+		],
+		"texts": ["DIA_018"],
+	}
+
+
 func _ready() -> void:
 	super()
-	_choco = load("res://assets/images/choco.png")
+	_choco = MinigameData.texture(ID, "chocolate")
 	for i in COLS * ROWS:
 		tiles.append(i)
 	while _is_solved():
@@ -76,8 +94,10 @@ func _pick(i: int) -> void:
 		tiles[selected] = tiles[i]
 		tiles[i] = t
 		selected = -1
+		Audio.play_sfx(MinigameData.sfx(ID, "swap"), 0.2)
 		if _is_solved():
 			solved = true
+			Audio.play_sfx(MinigameData.sfx(ID, "solved"), 0.5)
 			_solve_flash = 1.5
 			finish(1.0)
 
@@ -110,7 +130,7 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	draw_rect(Rect2(0, 0, 1066, 600), Color(0, 0, 0, 0.6))
-	if dialog_active:
+	if dialog_active and _choco:
 		var w := 448.0
 		var h := w * _choco.get_height() / _choco.get_width()
 		draw_texture_rect(_choco, Rect2((1066 - w) / 2, (450 - h) / 2, w, h), false, Color(1, 1, 1, 0.9))
