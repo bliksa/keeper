@@ -4,20 +4,14 @@ extends Minigame
 ## the body absorb the iron collected in the cave. Pick 4 of 8 foods; vitamin C
 ## helps, tea / coffee / cola block the absorption, sweets add nothing.
 
-const PICK := 4
+const ID := "mg5"
 ## Top of the card grid: the grid (2 × 150 px + gap) and the plate counter
 ## under it sit centred in the free area above the hint panel (y 0–450).
 const TOP := 50.0
-const ITEMS := [
-	{"id": "lentils", "name": "FOOD_LENTILS", "good": true, "fact": "FOOD_LENTILS_FACT", "col": "#b45309"},
-	{"id": "seeds", "name": "FOOD_SEEDS", "good": true, "fact": "FOOD_SEEDS_FACT", "col": "#4d7c0f"},
-	{"id": "orange", "name": "FOOD_ORANGE", "good": true, "fact": "FOOD_ORANGE_FACT", "col": "#ea580c"},
-	{"id": "pepper", "name": "FOOD_PEPPER", "good": true, "fact": "FOOD_PEPPER_FACT", "col": "#dc2626"},
-	{"id": "tea", "name": "FOOD_TEA", "good": false, "fact": "FOOD_TEA_FACT", "col": "#78350f"},
-	{"id": "coffee", "name": "FOOD_COFFEE", "good": false, "fact": "FOOD_COFFEE_FACT", "col": "#44403c"},
-	{"id": "cola", "name": "FOOD_COLA", "good": false, "fact": "FOOD_COLA_FACT", "col": "#7f1d1d"},
-	{"id": "candy", "name": "FOOD_CANDY", "good": false, "fact": "FOOD_CANDY_FACT", "col": "#db2777"},
-]
+## The foods come from data/minigames/mg5.json (MinigameData, Developer mode > Minigames).
+var ITEMS: Array = MinigameData.content(ID, "items")
+## Foods to put on the plate: all the good ones.
+var PICK: int = good_count(ITEMS)
 
 var chosen: Array[String] = []
 var cursor := 0
@@ -25,6 +19,40 @@ var evaluated := false
 var perfect := false
 var _reveal := 0.0
 var _order: Array = []
+
+
+## What Developer mode > Minigames can tune (MinigameData).
+static func data_schema() -> Dictionary:
+	return {
+		"content": [
+			{"key": "items", "tip": "The food cards (8 fit, 4 × 2): id (unique), name and fact (text keys), good (helps the iron: the plate needs every good one and nothing else), col (the blob's colour, #rrggbb)",
+				"default": [
+					{"id": "lentils", "name": "FOOD_LENTILS", "good": true, "fact": "FOOD_LENTILS_FACT", "col": "#b45309"},
+					{"id": "seeds", "name": "FOOD_SEEDS", "good": true, "fact": "FOOD_SEEDS_FACT", "col": "#4d7c0f"},
+					{"id": "orange", "name": "FOOD_ORANGE", "good": true, "fact": "FOOD_ORANGE_FACT", "col": "#ea580c"},
+					{"id": "pepper", "name": "FOOD_PEPPER", "good": true, "fact": "FOOD_PEPPER_FACT", "col": "#dc2626"},
+					{"id": "tea", "name": "FOOD_TEA", "good": false, "fact": "FOOD_TEA_FACT", "col": "#78350f"},
+					{"id": "coffee", "name": "FOOD_COFFEE", "good": false, "fact": "FOOD_COFFEE_FACT", "col": "#44403c"},
+					{"id": "cola", "name": "FOOD_COLA", "good": false, "fact": "FOOD_COLA_FACT", "col": "#7f1d1d"},
+					{"id": "candy", "name": "FOOD_CANDY", "good": false, "fact": "FOOD_CANDY_FACT", "col": "#db2777"},
+				]},
+		],
+		"assets": [
+			{"key": "pick", "kind": "sound", "default": "click.wav", "tip": "A food put on / taken off the plate"},
+			{"key": "perfect", "kind": "sound", "default": "finished.wav", "tip": "The plate is right"},
+			{"key": "wrong", "kind": "sound", "default": "breathoff.wav", "tip": "The plate is wrong"},
+		],
+		"texts": ["MG5_", "BTN_SERVE", "FOOD_LENTILS", "FOOD_SEEDS", "FOOD_ORANGE", "FOOD_PEPPER", "FOOD_TEA", "FOOD_COFFEE", "FOOD_COLA", "FOOD_CANDY"],
+	}
+
+
+## How many of the foods are good (= how many go on the plate).
+static func good_count(items: Array) -> int:
+	var n := 0
+	for it in items:
+		if it.get("good", false):
+			n += 1
+	return maxi(1, n)
 
 
 func _ready() -> void:
@@ -70,7 +98,7 @@ func toggle(i: int) -> void:
 		chosen.append(id)
 	else:
 		return
-	Audio.play_sfx("click.wav", 0.1)
+	Audio.play_sfx(MinigameData.sfx(ID, "pick"), 0.1)
 	_send_hint()
 
 
@@ -80,10 +108,10 @@ func _evaluate() -> void:
 	evaluated = true
 	perfect = true
 	for it in ITEMS:
-		if it.good != chosen.has(it.id):
+		if bool(it.get("good", false)) != chosen.has(it.id):
 			perfect = false
 	_reveal = 0
-	Audio.play_sfx("finished.wav" if perfect else "breathoff.wav", 0.5)
+	Audio.play_sfx(MinigameData.sfx(ID, "perfect" if perfect else "wrong"), 0.5)
 	_send_hint()
 	if perfect:
 		finish(2.5)
@@ -109,7 +137,7 @@ const FACT_LINES := 4
 static func fit_problems() -> Array:
 	var out: Array = []
 	var fb: Font = Text.font_bold
-	for it in ITEMS:
+	for it in MinigameData.content(ID, "items"):
 		out.append(Draw.fit_problem(it.name, fb, Text.plain(Text.t(it.name)), NAME_W, NAME_MIN, 2))
 		out.append(Draw.fit_problem(it.fact, Text.font, Text.plain(Text.t(it.fact)), TEXT_W, 11, FACT_LINES))
 	out.append(Draw.fit_problem("MG5_PICK_HINT", Text.font, Text.plain(Text.t("MG5_PICK_HINT")), TEXT_W, 11, 3))

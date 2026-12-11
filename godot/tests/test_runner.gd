@@ -3910,13 +3910,13 @@ func _solve_pipes(g: PipesGame) -> bool:
 
 func _dfs(g: PipesGame, assign: Dictionary, path: int, x: int, y: int, dir: int, steps: int) -> bool:
 	var goal_y := 1 if path == 0 else 2
-	if x == PipesGame.N:
+	if x == g.N:
 		if y == goal_y and dir == 1:
 			return true if path == 1 else _dfs(g, assign, 1, 0, 2, 1, 0)
 		return false
-	if x < 0 or y < 0 or y >= PipesGame.N or steps > 20:
+	if x < 0 or y < 0 or y >= g.N or steps > 20:
 		return false
-	var i := y * PipesGame.N + x
+	var i := y * g.N + x
 	var cell: Dictionary = g.cells[i]
 	if cell.type == "empty":
 		return false
@@ -3948,11 +3948,13 @@ func _dfs(g: PipesGame, assign: Dictionary, path: int, x: int, y: int, dir: int,
 
 
 func _check_pipe_layouts() -> void:
-	for li in PipesGame.LAYOUTS.size():
+	var layouts: Array = MinigameData.content("mg3", "layouts")
+	for li in layouts.size():
 		var g := PipesGame.new()
 		g.cells = []
-		for c in PipesGame.LAYOUTS[li]:
-			g.cells.append({"type": c[0], "rot": c[1], "shown": 0.0})
+		g.N = PipesGame.side_of(layouts[li])
+		for c in layouts[li]:
+			g.cells.append({"type": str(c[0]), "rot": int(c[1]), "shown": 0.0})
 		g._done = true # don't emit completed
 		var ok := _solve_pipes(g)
 		check(ok, "layout %d solvable" % li)

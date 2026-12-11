@@ -3,22 +3,48 @@ extends Minigame
 ## Minigame 4 ("Ceny"): guess what a lifetime of period products costs.
 ## Port of the web `m2` component.
 
-const MAX := 2000
-const PRODUCTS := [
-	{"id": "p1", "name": "PRODUCT_PADS", "price": 1500, "impact": "IMPACT_HIGH"},
-	{"id": "p2", "name": "PRODUCT_PANTIES", "price": 150, "impact": "IMPACT_MEDIUM"},
-	{"id": "p3", "name": "PRODUCT_CUP", "price": 30, "impact": "IMPACT_LOW"},
-]
+const ID := "mg4"
+## The slider's range, its steps and the products come from data/minigames/mg4.json
+## (MinigameData, Developer mode > Minigames).
+var MAX: int = MinigameData.int_of(ID, "max")
+var KEY_STEP: int = MinigameData.int_of(ID, "key_step")
+var DRAG_STEP: int = MinigameData.int_of(ID, "drag_step")
+var PRODUCTS: Array = MinigameData.content(ID, "products")
 
-var guesses := {"p1": 0, "p2": 0, "p3": 0}
+var guesses := {}
 var cursor := 0
 var evaluated := false
 var _dragging := -1
 var _reveal := 0.0
 
 
+## What Developer mode > Minigames can tune (MinigameData).
+static func data_schema() -> Dictionary:
+	return {
+		"params": [
+			{"key": "max", "default": 2000, "min": 100, "max": 9000, "step": 50, "tip": "The slider's top value (€); keep it above every price"},
+			{"key": "key_step", "default": 50, "min": 10, "max": 500, "step": 10, "tip": "€ per press of LEFT / RIGHT"},
+			{"key": "drag_step", "default": 10, "min": 1, "max": 100, "step": 1, "tip": "Dragging with the mouse snaps to this many €"},
+		],
+		"content": [
+			{"key": "products", "tip": "The rows (3 fit the screen): id (unique), name and impact (text keys), price (€ over a lifetime)",
+				"default": [
+					{"id": "p1", "name": "PRODUCT_PADS", "price": 1500, "impact": "IMPACT_HIGH"},
+					{"id": "p2", "name": "PRODUCT_PANTIES", "price": 150, "impact": "IMPACT_MEDIUM"},
+					{"id": "p3", "name": "PRODUCT_CUP", "price": 30, "impact": "IMPACT_LOW"},
+				]},
+		],
+		"assets": [
+			{"key": "tick", "kind": "sound", "default": "click.wav", "tip": "A guess moved (by 50 € or more)"},
+		],
+		"texts": ["DIA_038", "MG4_", "PRODUCT_", "IMPACT_", "BTN_EVALUATE"],
+	}
+
+
 func _ready() -> void:
 	super()
+	for pr in PRODUCTS:
+		guesses[pr.id] = 0
 	_send_hint()
 
 
@@ -60,8 +86,8 @@ func _set_guess(i: int, v: int) -> void:
 	var id: String = PRODUCTS[i].id
 	var had := _any_guess()
 	v = clampi(v, 0, MAX)
-	if absi(guesses[id] - v) >= 50:
-		Audio.play_sfx("click.wav", 0.1)
+	if absi(guesses[id] - v) >= mini(50, KEY_STEP):
+		Audio.play_sfx(MinigameData.sfx(ID, "tick"), 0.1)
 	guesses[id] = v
 	if had != _any_guess():
 		_send_hint()
@@ -72,15 +98,20 @@ const NAME_MIN := 12
 
 
 ## Texts that don't fit their place in the current language ([] = all fit; the tests).
-## A row: the product's name (≥ NAME_MIN) left, "Your guess: 2000 €" right while guessing
+## A row: the product's name (≥ NAME_MIN) left, "Your guess: 2000 €" right while guessing (MAX)
 ## (744 px), "2000 €  /  1500 €" once evaluated (602 px); the impact box (14 px, 160 px).
 static func fit_problems() -> Array:
 	var out: Array = []
 	var fb: Font = Text.font_bold
-	var guessing := fb.get_string_size("2000 €", HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x \
+	var top := MinigameData.int_of(ID, "max")
+	var products: Array = MinigameData.content(ID, "products")
+	var dearest := 0
+	for pr in products:
+		dearest = maxi(dearest, int(pr.price))
+	var guessing := fb.get_string_size("%d €" % top, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x \
 		+ Text.font.get_string_size(Text.plain(Text.t("MG4_YOUR_GUESS")) + " ", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 4
-	var shown := fb.get_string_size("2000 €  /  1500 €", HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-	for pr in PRODUCTS:
+	var shown := fb.get_string_size("%d €  /  %d €" % [top, dearest], HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+	for pr in products:
 		var nw := fb.get_string_size(Text.plain(Text.t(pr.name)), HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_MIN).x
 		for room_value in [[832.0 - 40 - 48, guessing], [832.0 - 40 - 190, shown]]:
 			if nw + 16 + room_value[1] > room_value[0]:
@@ -94,7 +125,7 @@ func _row_rect(i: int) -> Rect2:
 	# Rows sit above the dialog panel (bottom 150 px).
 	var h := 128.0 if evaluated else 92.0
 	var gap := 12.0
-	var total := h * 3 + gap * 2
+	var total := h * PRODUCTS.size() + gap * (PRODUCTS.size() - 1)
 	var top := (450 - total) / 2
 	return Rect2(117, top + i * (h + gap), 832, h)
 
@@ -110,7 +141,7 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
-			for i in 3:
+			for i in PRODUCTS.size():
 				if _row_rect(i).has_point(event.position):
 					cursor = i
 					if _slider_rect(i).grow(14).has_point(event.position):
@@ -125,17 +156,17 @@ func _gui_input(event: InputEvent) -> void:
 func _drag_to(pos: Vector2) -> void:
 	var s := _slider_rect(_dragging)
 	var k := clampf((pos.x - s.position.x) / s.size.x, 0, 1)
-	_set_guess(_dragging, int(round(k * MAX / 10.0)) * 10)
+	_set_guess(_dragging, int(roundf(k * MAX / float(DRAG_STEP))) * DRAG_STEP)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	super(event)
 	if dialog_active or evaluated:
 		return
-	if event.is_action_pressed("move_down", true): cursor = mini(2, cursor + 1)
+	if event.is_action_pressed("move_down", true): cursor = mini(PRODUCTS.size() - 1, cursor + 1)
 	elif event.is_action_pressed("move_up", true): cursor = maxi(0, cursor - 1)
-	elif event.is_action_pressed("move_right", true): _set_guess(cursor, guesses[PRODUCTS[cursor].id] + 50)
-	elif event.is_action_pressed("move_left", true): _set_guess(cursor, guesses[PRODUCTS[cursor].id] - 50)
+	elif event.is_action_pressed("move_right", true): _set_guess(cursor, guesses[PRODUCTS[cursor].id] + KEY_STEP)
+	elif event.is_action_pressed("move_left", true): _set_guess(cursor, guesses[PRODUCTS[cursor].id] - KEY_STEP)
 	elif event is InputEventJoypadButton and event.pressed and event.button_index <= JOY_BUTTON_Y:
 		_evaluate()
 
@@ -150,7 +181,7 @@ func _draw() -> void:
 	draw_rect(Rect2(0, 0, 1066, 600), Color(0, 0, 0, 0.6))
 	var a := 0.5 if dialog_active and not evaluated else 1.0
 	var fb: Font = Text.font_bold
-	for i in 3:
+	for i in PRODUCTS.size():
 		var pr: Dictionary = PRODUCTS[i]
 		var r := _row_rect(i)
 		var sel := i == cursor and not evaluated
@@ -159,7 +190,7 @@ func _draw() -> void:
 		var right := r.position.x + 20 + _slider_rect(i).size.x
 		var txt := "%d €" % g
 		if evaluated:
-			txt += "  /  %d €" % pr.price
+			txt += "  /  %d €" % int(pr.price)
 		var tw := fb.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
 		draw_string(fb, Vector2(right - tw, r.position.y + 32), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("#065f46", a))
 		# "Your guess:" while guessing (after it the line reads guess / price).
@@ -175,15 +206,16 @@ func _draw() -> void:
 		Draw.panel(self, s, Color("#a7f3d0", a), 4)
 		var kx := s.position.x + s.size.x * g / float(MAX)
 		if evaluated:
-			var px: float = s.position.x + s.size.x * pr.price / float(MAX)
+			var px: float = s.position.x + s.size.x * float(pr.price) / float(MAX)
 			var lo := minf(kx, px)
 			Draw.panel(self, Rect2(lo, s.position.y, absf(px - kx) * _reveal, s.size.y), Color("#f43f5e"), 4)
 			draw_circle(Vector2(px, s.get_center().y), 9, Color.WHITE)
 			draw_circle(Vector2(px, s.get_center().y), 7, Color("#e11d48"))
 		draw_circle(Vector2(kx, s.get_center().y), 9, Color("#059669", a))
 		draw_string(Text.font, Vector2(s.position.x, s.end.y + 18), "0 €", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#10b981", a))
-		var mw := Text.font.get_string_size("2000 €", HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-		draw_string(Text.font, Vector2(s.end.x - mw, s.end.y + 18), "2000 €", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#10b981", a))
+		var top_txt := "%d €" % MAX
+		var mw := Text.font.get_string_size(top_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+		draw_string(Text.font, Vector2(s.end.x - mw, s.end.y + 18), top_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#10b981", a))
 		if evaluated:
 			var box := Rect2(r.end.x - 20 - 160 * _reveal, r.position.y + 12, 160 * _reveal, r.size.y - 24)
 			Draw.panel(self, box, Color("#ecfdf5"), 8, Color("#d1fae5"), 1)
