@@ -9,16 +9,32 @@ const PHASES := [
 	{"id": "o", "name": "PHASE_OVULATION", "days": "PHASE_OVULATION_DAYS", "col": "#ca8a04"},
 	{"id": "l", "name": "PHASE_LUTEAL", "days": "PHASE_LUTEAL_DAYS", "col": "#6d28d9"},
 ]
-const CARDS := [
-	{"text": "SIGNAL_BLEEDING", "phase": "m"},
-	{"text": "SIGNAL_TIRED", "phase": "m"},
-	{"text": "SIGNAL_ENERGY", "phase": "f"},
-	{"text": "SIGNAL_MOOD", "phase": "f"},
-	{"text": "SIGNAL_TWINGE", "phase": "o"},
-	{"text": "SIGNAL_MUCUS", "phase": "o"},
-	{"text": "SIGNAL_CRAVINGS", "phase": "l"},
-	{"text": "SIGNAL_PMS", "phase": "l"},
-]
+const ID := "mg7"
+## The cards to sort come from data/minigames/mg7.json (MinigameData, Developer mode > Minigames).
+var CARDS: Array = MinigameData.content(ID, "cards")
+
+
+## What Developer mode > Minigames can tune (MinigameData).
+static func data_schema() -> Dictionary:
+	return {
+		"content": [
+			{"key": "cards", "tip": "The signals to sort: text = its i18n key, phase = m / f / o / l (at most 3 per phase fit a column)", "default": [
+				{"text": "SIGNAL_BLEEDING", "phase": "m"},
+				{"text": "SIGNAL_TIRED", "phase": "m"},
+				{"text": "SIGNAL_ENERGY", "phase": "f"},
+				{"text": "SIGNAL_MOOD", "phase": "f"},
+				{"text": "SIGNAL_TWINGE", "phase": "o"},
+				{"text": "SIGNAL_MUCUS", "phase": "o"},
+				{"text": "SIGNAL_CRAVINGS", "phase": "l"},
+				{"text": "SIGNAL_PMS", "phase": "l"},
+			]},
+		],
+		"assets": [
+			{"key": "wrong", "kind": "sound", "default": "breathoff.wav", "tip": "A card put into the wrong phase"},
+			{"key": "solved", "kind": "sound", "default": "finished.wav", "tip": "All signals sorted"},
+		],
+		"texts": ["MG7_", "SIGNAL_", "PHASE_"],
+	}
 
 var order: Array = []
 var current := 0
@@ -69,13 +85,13 @@ func place(phase_index: int) -> void:
 		_last_wrong = -1
 		Audio.play_sfx("cink-%02d.wav" % (1 + current % 11), 0.5)
 		if all_placed():
-			Audio.play_sfx("finished.wav")
+			Audio.play_sfx(MinigameData.sfx(ID, "solved"))
 			finish(1.5)
 	else:
 		wrong += 1
 		_shake = 0.4
 		_last_wrong = phase_index
-		Audio.play_sfx("breathoff.wav", 0.4)
+		Audio.play_sfx(MinigameData.sfx(ID, "wrong"), 0.4)
 
 
 ## Where the texts go: the card's signal (20 px, 2 lines), the columns' phase names /
@@ -88,7 +104,7 @@ const COL_W := 196.0
 static func fit_problems() -> Array:
 	var out: Array = []
 	var fb: Font = Text.font_bold
-	for cd in CARDS:
+	for cd in MinigameData.content(ID, "cards"):
 		var t := Text.plain(Text.t(cd.text))
 		out.append(Draw.fit_problem(cd.text, fb, t, CARD_TEXT_W, 20, 2))
 		out.append(Draw.fit_problem(cd.text + " (placed)", Text.font, t, COL_W - 32, 10, 3))

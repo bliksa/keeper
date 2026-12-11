@@ -4,14 +4,41 @@ extends Minigame
 ## shown for a moment, then a list of words; pick the ones that were there.
 ## Three rounds (8, 12, 16 things), recognition not recall, no losing.
 
-const ROUNDS := [8, 12, 16]
-const DISTRACTORS := 4
-const SCENES := [
-	{"name": "SCENE_ROOM", "prefix": "ROOM", "col": "#c084fc"},
-	{"name": "SCENE_BAG", "prefix": "BAG", "col": "#60a5fa"},
-	{"name": "SCENE_MARKET", "prefix": "MARKET", "col": "#fb923c"},
-]
-const PER_SCENE := 20
+const ID := "mg8"
+## Rounds, scenes and timings come from data/minigames/mg8.json (MinigameData, Developer mode > Minigames).
+var ROUNDS: Array = MinigameData.content(ID, "rounds")
+var DISTRACTORS: int = MinigameData.int_of(ID, "distractors")
+var SCENES: Array = MinigameData.content(ID, "scenes")
+var PER_SCENE: int = MinigameData.int_of(ID, "per_scene")
+var SHOW_BASE: float = MinigameData.num(ID, "show_base")
+var SHOW_PER_ITEM: float = MinigameData.num(ID, "show_per_item")
+var RESULT_TIME: float = MinigameData.num(ID, "result_time")
+
+
+## What Developer mode > Minigames can tune (MinigameData).
+static func data_schema() -> Dictionary:
+	return {
+		"params": [
+			{"key": "distractors", "default": 4, "min": 0, "max": 8, "step": 1, "tip": "Words in the list that were not in the scene"},
+			{"key": "per_scene", "default": 20, "min": 4, "max": 20, "step": 1, "tip": "How many things each scene has (its strings PREFIX_01..); a round shows at most this minus the distractors"},
+			{"key": "show_base", "default": 5.0, "min": 1.0, "max": 20.0, "step": 0.5, "tip": "Seconds the scene is shown, plus show_per_item per thing"},
+			{"key": "show_per_item", "default": 0.5, "min": 0.0, "max": 2.0, "step": 0.1, "tip": "Extra seconds of showing per thing in the scene"},
+			{"key": "result_time", "default": 2.5, "min": 0.5, "max": 8.0, "step": 0.5, "tip": "Seconds the round's result stays before the next round"},
+		],
+		"content": [
+			{"key": "rounds", "default": [8, 12, 16], "tip": "Things shown in each round (one number per round; plus the distractors, at most 25 fit the board)"},
+			{"key": "scenes", "tip": "The scene of each round (the last one repeats): name = i18n key, prefix = its things' keys (PREFIX_01..), col = dot colour", "default": [
+				{"name": "SCENE_ROOM", "prefix": "ROOM", "col": "#c084fc"},
+				{"name": "SCENE_BAG", "prefix": "BAG", "col": "#60a5fa"},
+				{"name": "SCENE_MARKET", "prefix": "MARKET", "col": "#fb923c"},
+			]},
+		],
+		"assets": [
+			{"key": "mark", "kind": "sound", "default": "click.wav", "tip": "A word marked / unmarked"},
+			{"key": "solved", "kind": "sound", "default": "finished.wav", "tip": "The last round is over"},
+		],
+		"texts": ["MG8_", "SCENE_", "ROOM_", "BAG_", "MARKET_", "BTN_I_REMEMBER", "BTN_DONE"],
+	}
 
 var round_i := 0
 var phase := "show" # show | pick | result
@@ -52,13 +79,15 @@ func _start_round() -> void:
 	all.shuffle()
 	shown = []
 	options = []
-	for i in ROUNDS[round_i]:
+	# Never more things than the scene has.
+	var n := mini(int(ROUNDS[round_i]), all.size())
+	for i in n:
 		shown.append(_key(all[i]))
-	for i in range(ROUNDS[round_i], ROUNDS[round_i] + DISTRACTORS):
+	for i in range(n, mini(n + DISTRACTORS, all.size())):
 		options.append(_key(all[i]))
 	options.append_array(shown)
 	options.shuffle()
-	show_left = 5.0 + ROUNDS[round_i] * 0.5
+	show_left = SHOW_BASE + n * SHOW_PER_ITEM
 	_send_hint()
 
 
@@ -89,7 +118,7 @@ func mark(key: String) -> void:
 	if phase != "pick" or dialog_active:
 		return
 	marked[key] = not marked.get(key, false)
-	Audio.play_sfx("click.wav", 0.1)
+	Audio.play_sfx(MinigameData.sfx(ID, "mark"), 0.1)
 
 
 func done_round() -> void:
@@ -102,7 +131,7 @@ func done_round() -> void:
 	found_total += found
 	shown_total += shown.size()
 	phase = "result"
-	result_left = 2.5
+	result_left = RESULT_TIME
 	Audio.play_sfx("cink-%02d.wav" % (1 + found % 11), 0.5)
 	_send_hint()
 
@@ -110,7 +139,7 @@ func done_round() -> void:
 func _next() -> void:
 	round_i += 1
 	if round_i >= ROUNDS.size():
-		Audio.play_sfx("finished.wav")
+		Audio.play_sfx(MinigameData.sfx(ID, "solved"))
 		finish(0.5)
 		return
 	_start_round()
@@ -149,9 +178,10 @@ const NARROW_W := (946.0 - 4 * 10) / 5 - 52
 ## Texts that don't fit their place in the current language ([] = all fit; the tests).
 static func fit_problems() -> Array:
 	var out: Array = []
-	for sc in SCENES:
-		out.append(Draw.fit_problem(sc.name, Text.font, Text.plain(Text.t(sc.name)) + "  ·  " + Text.plain(Text.t("MG8_ROUND")) + " 3 / 3", 900, 12))
-		for i in PER_SCENE:
+	var n_rounds: int = MinigameData.content(ID, "rounds").size()
+	for sc in MinigameData.content(ID, "scenes"):
+		out.append(Draw.fit_problem(sc.name, Text.font, Text.plain(Text.t(sc.name)) + "  ·  " + Text.plain(Text.t("MG8_ROUND")) + " %d / %d" % [n_rounds, n_rounds], 900, 12))
+		for i in MinigameData.int_of(ID, "per_scene"):
 			var k := "%s_%02d" % [sc.prefix, i + 1]
 			out.append(Draw.fit_problem(k, Text.font_bold, Text.plain(Text.t(k)), NARROW_W, LABEL_MIN))
 	out.append(Draw.fit_problem("MG8_RESULT", Text.font_bold, Text.plain(Text.t("MG8_RESULT")), 400 - 32, 16))
@@ -224,7 +254,7 @@ func _draw() -> void:
 				_label(fb, r.position.x + 42, r.get_center().y, r.size.x - 52, Text.plain(Text.t(shown[i])), Color("#064e3b", a))
 			var bar := Rect2(60, gb + 40, 946, 8)
 			Draw.panel(self, bar, Color("#d1fae5", a), 4)
-			Draw.panel(self, Rect2(bar.position, Vector2(bar.size.x * clampf(show_left / (5.0 + shown.size() * 0.5), 0, 1), 8)), Color("#10b981", a), 4)
+			Draw.panel(self, Rect2(bar.position, Vector2(bar.size.x * clampf(show_left / maxf(0.01, SHOW_BASE + shown.size() * SHOW_PER_ITEM), 0, 1), 8)), Color("#10b981", a), 4)
 		"pick":
 			for i in options.size():
 				var r := _grid_rect(i, options.size())
