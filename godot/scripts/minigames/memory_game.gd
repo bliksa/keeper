@@ -34,6 +34,14 @@ static func data_schema() -> Dictionary:
 			]},
 		],
 		"assets": [
+			{"key": "background", "kind": "image", "default": "", "tip": "Full-screen backdrop, 1066 × 600 (cropped to fill); empty = the game dimmed behind"},
+			{"key": "scene_1", "kind": "image", "default": "", "tip": "Round 1's scene (the room by default), shown behind its things while she looks: wide, about 960 × 360 (cropped to the board)"},
+			{"key": "scene_2", "kind": "image", "default": "", "tip": "Round 2's scene (the bag by default), behind its things while she looks: about 960 × 360 (cropped)"},
+			{"key": "scene_3", "kind": "image", "default": "", "tip": "Round 3's scene (the market by default; also later rounds), behind its things while she looks: about 960 × 360 (cropped)"},
+			{"key": "tile", "kind": "image", "default": "", "tip": "A thing's tile while looking, about 230 × 70 (3:1 to 4:1, stretched; its dot and word drawn over it)"},
+			{"key": "option", "kind": "image", "default": "", "tip": "A word tile to pick, about 230 × 70 (stretched; the word, the cursor and the tick drawn over it)"},
+			{"key": "option_marked", "kind": "image", "default": "", "tip": "A word tile once marked, about 230 × 70 (stretched); empty = the option image (or the code tile)"},
+			{"key": "result", "kind": "image", "default": "", "tip": "The round's result card, 400 × 120 (10:3, stretched; the text and score drawn over it)"},
 			{"key": "mark", "kind": "sound", "default": "click.wav", "tip": "A word marked / unmarked"},
 			{"key": "solved", "kind": "sound", "default": "finished.wav", "tip": "The last round is over"},
 		],
@@ -235,8 +243,14 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+## The scene's image slot of the current round (the last slot for later rounds).
+func _scene_key() -> String:
+	return "scene_%d" % (mini(round_i, 2) + 1)
+
+
 func _draw() -> void:
-	draw_rect(Rect2(0, 0, 1066, 600), Color(0, 0, 0, 0.6))
+	if not draw_backdrop():
+		draw_rect(Rect2(0, 0, 1066, 600), Color(0, 0, 0, 0.6))
 	var a := 0.5 if dialog_active else 1.0
 	var fb: Font = Text.font_bold
 	var sc := _scene()
@@ -247,9 +261,17 @@ func _draw() -> void:
 	Draw.text_center(self, Text.font, Vector2(533, status_y), status, 12, Color("#a7f3d0", a))
 	match phase:
 		"show":
+			# The scene's picture behind its things (then the tiles let it show through).
+			var gl := _grid_layout(shown.size())
+			var g_top: float = gl.top
+			var g_bottom: float = gl.bottom
+			var pic := draw_image(_scene_key(), Rect2(60, g_top, 946, g_bottom - g_top).grow(10), Color(1, 1, 1, a), "cover")
 			for i in shown.size():
 				var r := _grid_rect(i, shown.size())
-				Draw.panel(self, r, Color("#f0eee9", a), 10, Color(sc.col), 2)
+				if draw_image("tile", r, Color(1, 1, 1, a), "stretch"):
+					Draw.panel(self, r, Color(0, 0, 0, 0), 10, Color(sc.col), 2)
+				else:
+					Draw.panel(self, r, Color("#f0eee9", a * (0.85 if pic else 1.0)), 10, Color(sc.col), 2)
 				draw_circle(Vector2(r.position.x + 22, r.get_center().y), 12, Color(sc.col, a))
 				_label(fb, r.position.x + 42, r.get_center().y, r.size.x - 52, Text.plain(Text.t(shown[i])), Color("#064e3b", a))
 			var bar := Rect2(60, gb + 40, 946, 8)
@@ -260,12 +282,18 @@ func _draw() -> void:
 				var r := _grid_rect(i, options.size())
 				var on: bool = marked.get(options[i], false)
 				var sel := i == cursor
-				Draw.panel(self, r, Color("#ecfdf5", a) if on else Color("#f0eee9", a), 10, Color("#065f46") if sel else (Color("#10b981") if on else Color("#d1fae5")), 3 if (sel or on) else 1)
+				var border := Color("#065f46") if sel else (Color("#10b981") if on else Color("#d1fae5"))
+				if (on and draw_image("option_marked", r, Color(1, 1, 1, a), "stretch")) or draw_image("option", r, Color(1, 1, 1, a), "stretch"):
+					if sel or on:
+						Draw.panel(self, r, Color(0, 0, 0, 0), 10, border, 3)
+				else:
+					Draw.panel(self, r, Color("#ecfdf5", a) if on else Color("#f0eee9", a), 10, border, 3 if (sel or on) else 1)
 				if on:
 					Draw.text_center(self, fb, Vector2(r.position.x + 20, r.get_center().y + 6), "✓", 16, Color("#059669", a))
 				_label(fb, r.position.x + 36, r.get_center().y, r.size.x - 46, Text.plain(Text.t(options[i])), Color("#064e3b", a))
 		"result":
 			var r := Rect2(1066 / 2 - 200, 144, 400, 120)
-			Draw.panel(self, r, Color("#f0eee9", a), 16, Color("#10b981"), 3)
+			if not draw_image("result", r, Color(1, 1, 1, a), "stretch"):
+				Draw.panel(self, r, Color("#f0eee9", a), 16, Color("#10b981"), 3)
 			Draw.text_center(self, fb, r.get_center() + Vector2(0, -12), Text.plain(Text.t("MG8_RESULT")), 16, Color("#065f46", a))
 			Draw.text_center(self, fb, r.get_center() + Vector2(0, 26), "%d / %d" % [found, shown.size()], 30, Color("#064e3b", a))

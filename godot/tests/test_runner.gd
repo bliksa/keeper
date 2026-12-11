@@ -382,6 +382,7 @@ func _run() -> void:
 		if MinigameData.text_keys(id).is_empty():
 			schema_bad.append("%s has no texts" % id)
 	check(schema_bad.is_empty(), "the minigames' data schemas (mg7–mg11) have defaults, their sounds and texts %s" % str(schema_bad))
+	await _minigame_image_slots()
 
 	step("forest intro")
 	main._menu.start_pressed.emit()
@@ -3975,6 +3976,67 @@ func _do_recharge() -> void:
 	await seconds(6.2)
 	Input.action_release("move_down")
 	await frames(3)
+
+
+## mg7..mg11: every image slot is empty by default (code art) and has a tip; with an image in
+## every slot each minigame draws its states (the log must show no script errors here).
+func _minigame_image_slots() -> void:
+	var mis_bad := []
+	var mis_classes := {"mg7": SignalsGame, "mg8": MemoryGame, "mg9": CatchGame, "mg10": PairsGame, "mg11": FertilityWheel}
+	for mis_id in mis_classes:
+		var mis_assets := {}
+		for e in MinigameData.schema(mis_id).assets:
+			if e.kind != "image":
+				continue
+			if str(e.default) != "" or str(e.get("tip", "")) == "":
+				mis_bad.append("%s/%s: default not empty or no tip" % [mis_id, e.key])
+			mis_assets[e.key] = "res://assets/images/choco.png"
+		if not mis_assets.has("background"):
+			mis_bad.append("%s has no background slot" % mis_id)
+		MinigameData.live[mis_id] = {"assets": mis_assets}
+		var mis_g: Minigame = mis_classes[mis_id].new()
+		add_child(mis_g)
+		await frames(3)
+		for k in mis_assets:
+			if mis_g.image(k) == null:
+				mis_bad.append("%s/%s: no image" % [mis_id, k])
+		# Each minigame's other states with the images in.
+		if mis_g is SignalsGame:
+			var sg: SignalsGame = mis_g
+			sg.place(3 if sg.card().phase != "l" else 0)
+			await frames(2)
+			sg.current = sg.order.size()
+		elif mis_g is MemoryGame:
+			var mg: MemoryGame = mis_g
+			mg.skip_show()
+			mg.mark(mg.options[0])
+			await frames(2)
+			mg.done_round()
+		elif mis_g is CatchGame:
+			var cg: CatchGame = mis_g
+			cg.drop("bolt", 300)
+			cg.drop("food", 500)
+			cg.items[0].y = 200.0
+			cg.items[1].y = 200.0
+			cg.strikes = 1
+			cg._flash = 0.3
+			cg._reset_flash = 1.0
+		elif mis_g is PairsGame:
+			var pg: PairsGame = mis_g
+			pg.pick(0, 0)
+			pg.pick(1, pg.right_order.find(0))
+			pg.pick(0, 1)
+			pg.pick(1, pg.right_order.find(2))
+		elif mis_g is FertilityWheel:
+			var fw: FertilityWheel = mis_g
+			fw.spin()
+			await frames(2)
+			fw.stop_at(12)
+		await frames(3)
+		mis_g.queue_free()
+		MinigameData.live.erase(mis_id)
+	MinigameData.live.clear()
+	check(mis_bad.is_empty(), "mg7–mg11: image slots default to code art with a tip, a background slot each, all draw with an image in every slot %s" % str(mis_bad))
 
 
 func _solve_choco(c: ChocoPuzzle) -> void:

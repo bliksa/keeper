@@ -30,6 +30,15 @@ static func data_schema() -> Dictionary:
 			]},
 		],
 		"assets": [
+			{"key": "background", "kind": "image", "default": "", "tip": "Full-screen backdrop, 1066 × 600 (cropped to fill); empty = the game dimmed behind"},
+			{"key": "card", "kind": "image", "default": "", "tip": "The signal card to sort at the top, about 480 × 136 (7:2, stretched; its text is drawn over it)"},
+			{"key": "card_done", "kind": "image", "default": "", "tip": "The same card once every signal is sorted, about 480 × 136 (7:2, stretched)"},
+			{"key": "column", "kind": "image", "default": "", "tip": "A phase column's body (all four), about 196 × 232 (5:6, stretched; its header and cards are drawn over it)"},
+			{"key": "header_m", "kind": "image", "default": "", "tip": "The menstruation column's header band, about 196 × 46 (4:1, stretched; name and days drawn over it)"},
+			{"key": "header_f", "kind": "image", "default": "", "tip": "The follicular column's header band, about 196 × 46 (4:1, stretched)"},
+			{"key": "header_o", "kind": "image", "default": "", "tip": "The ovulation column's header band, about 196 × 46 (4:1, stretched)"},
+			{"key": "header_l", "kind": "image", "default": "", "tip": "The luteal column's header band, about 196 × 46 (4:1, stretched)"},
+			{"key": "placed", "kind": "image", "default": "", "tip": "A sorted card in a column, about 180 × 52 (7:2, stretched; its text drawn over it)"},
 			{"key": "wrong", "kind": "sound", "default": "breathoff.wav", "tip": "A card put into the wrong phase"},
 			{"key": "solved", "kind": "sound", "default": "finished.wav", "tip": "All signals sorted"},
 		],
@@ -153,8 +162,18 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+## A panel, or the slot's image stretched over its rect (then the border only when it shows a state).
+func _panel(key: String, r: Rect2, fill: Color, radius: float, border: Color, bw: float, a: float, state_border := false) -> void:
+	if draw_image(key, r, Color(1, 1, 1, a), "stretch"):
+		if state_border:
+			Draw.panel(self, r, Color(0, 0, 0, 0), radius, border, bw)
+	else:
+		Draw.panel(self, r, fill, radius, border, bw)
+
+
 func _draw() -> void:
-	draw_rect(Rect2(0, 0, 1066, 600), Color(0, 0, 0, 0.6))
+	if not draw_backdrop():
+		draw_rect(Rect2(0, 0, 1066, 600), Color(0, 0, 0, 0.6))
 	var a := 0.5 if dialog_active else 1.0
 	var fb: Font = Text.font_bold
 	# The card to sort.
@@ -162,13 +181,13 @@ func _draw() -> void:
 	if _shake > 0:
 		cr.position.x += sin(_shake * 60) * 6 * _shake
 	if not all_placed():
-		Draw.panel(self, cr, Color("#f0eee9", a), 14, Color("#f43f5e") if _shake > 0 else Color("#d1fae5"), 3 if _shake > 0 else 1)
+		_panel("card", cr, Color("#f0eee9", a), 14, Color("#f43f5e") if _shake > 0 else Color("#d1fae5"), 3 if _shake > 0 else 1, a, _shake > 0)
 		draw_string(fb, Vector2(cr.position.x + 20, cr.position.y + 28), "%s %d / %d" % [Text.plain(Text.t("MG7_SIGNAL")), current + 1, order.size()], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#059669", a))
 		draw_multiline_string(fb, Vector2(cr.position.x + 20, cr.position.y + 62), Text.plain(Text.t(card().text)), HORIZONTAL_ALIGNMENT_LEFT, CARD_TEXT_W, 20, 2, Color("#064e3b", a))
 		if _last_wrong >= 0:
 			draw_string(Text.font, Vector2(cr.position.x + 20, cr.end.y - 14), Text.plain(Text.t("MG7_NOT_THAT")), HORIZONTAL_ALIGNMENT_LEFT, cr.size.x - 40, 12, Color("#be123c", a))
 	else:
-		Draw.panel(self, cr, Color("#ecfdf5", a), 14, Color("#10b981"), 3)
+		_panel("card_done", cr, Color("#ecfdf5", a), 14, Color("#10b981"), 3, a)
 		var done := Text.plain(Text.t("MG7_DONE"))
 		Draw.text_center(self, fb, cr.get_center(), done, Draw.fit_size(fb, done, CARD_TEXT_W, 20, 14), Color("#064e3b", a))
 	# Phase columns.
@@ -184,14 +203,14 @@ func _draw() -> void:
 		elif _shake > 0 and i == _last_wrong:
 			border = Color("#f43f5e")
 			bw = 4
-		Draw.panel(self, r, Color("#f0eee9", a), 12, border, bw)
-		Draw.panel(self, Rect2(r.position, Vector2(r.size.x, 46)), Color(ph.col, a), 12)
+		_panel("column", r, Color("#f0eee9", a), 12, border, bw, a, true)
+		_panel("header_" + str(ph.id), Rect2(r.position, Vector2(r.size.x, 46)), Color(ph.col, a), 12, Color(0, 0, 0, 0), 0, a)
 		Draw.text_center(self, fb, Vector2(r.get_center().x, r.position.y + 22), Text.plain(Text.t(ph.name)), 14, Color.WHITE)
 		Draw.text_center(self, Text.font, Vector2(r.get_center().x, r.position.y + 38), Text.plain(Text.t(ph.days)), 10, Color(1, 1, 1, 0.85))
 		var list: Array = placed[ph.id]
 		for j in list.size():
 			var cd: Dictionary = CARDS[list[j]]
 			var y := r.position.y + 56 + j * 60
-			Draw.panel(self, Rect2(r.position.x + 8, y, r.size.x - 16, 52), Color("#ecfdf5", a), 8, Color("#a7f3d0"), 1)
+			_panel("placed", Rect2(r.position.x + 8, y, r.size.x - 16, 52), Color("#ecfdf5", a), 8, Color("#a7f3d0"), 1, a)
 			draw_multiline_string(Text.font, Vector2(r.position.x + 16, y + 19), Text.plain(Text.t(cd.text)), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 32, 10, 3, Color("#065f46", a))
 	Draw.text_center(self, Text.font, Vector2(533, 178), Text.plain(Text.t("MG7_KEYS")), 12, Color("#a7f3d0", a))

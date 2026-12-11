@@ -22,6 +22,11 @@ static func data_schema() -> Dictionary:
 			]},
 		],
 		"assets": [
+			{"key": "background", "kind": "image", "default": "", "tip": "Full-screen backdrop, 1066 × 600 (cropped to fill); empty = the game dimmed behind"},
+			{"key": "signal", "kind": "image", "default": "", "tip": "A signal card (left column), 400 × 50 (8:1, stretched; its text, the cursor and the selection drawn over it)"},
+			{"key": "meaning", "kind": "image", "default": "", "tip": "A meaning card (right column), 400 × 50 (8:1, stretched; its text drawn over it)"},
+			{"key": "matched", "kind": "image", "default": "", "tip": "A card once paired (both columns), 400 × 50 (8:1, stretched; its text and tick drawn over it)"},
+			{"key": "note", "kind": "image", "default": "", "tip": "The line under the cards (the hint after a wrong pair, the done note), 832 × 32 (26:1, stretched)"},
 			{"key": "pick", "kind": "sound", "default": "click.wav", "tip": "A card picked"},
 			{"key": "wrong", "kind": "sound", "default": "breathoff.wav", "tip": "A wrong pair turns back"},
 			{"key": "solved", "kind": "sound", "default": "finished.wav", "tip": "All pairs matched"},
@@ -151,7 +156,8 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(0, 0, 1066, 600), Color(0, 0, 0, 0.6))
+	if not draw_backdrop():
+		draw_rect(Rect2(0, 0, 1066, 600), Color(0, 0, 0, 0.6))
 	var a := 0.5 if dialog_active else 1.0
 	var fb: Font = Text.font_bold
 	for c in 2:
@@ -174,7 +180,13 @@ func _draw() -> void:
 			if cur:
 				border = Color("#f59e0b")
 				bw = 3
-			Draw.panel(self, r, Color("#ecfdf5", a) if done else Color("#f0eee9", a), 10, border, bw)
+			var slot := "matched" if done else ("signal" if c == 0 else "meaning")
+			if draw_image(slot, r, Color(1, 1, 1, a), "stretch"):
+				# The image's own look; the border only when it marks a state.
+				if done or sel or cur:
+					Draw.panel(self, r, Color(0, 0, 0, 0), 10, border, bw)
+			else:
+				Draw.panel(self, r, Color("#ecfdf5", a) if done else Color("#f0eee9", a), 10, border, bw)
 			var pr: Dictionary = PAIRS[pair_i]
 			var key: String = pr.sig if c == 0 else pr.exp
 			# Text centred vertically in the card, clear of the ✓ on the right.
@@ -192,8 +204,10 @@ func _draw() -> void:
 	var last := _card_rect(0, PAIRS.size() - 1)
 	var foot := Rect2(117, last.end.y + 12, 832, 32)
 	if all_matched():
-		Draw.panel(self, foot, Color("#ecfdf5", a), 10, Color("#10b981"), 2)
+		if not draw_image("note", foot, Color(1, 1, 1, a), "stretch"):
+			Draw.panel(self, foot, Color("#ecfdf5", a), 10, Color("#10b981"), 2)
 		Draw.text_center(self, fb, foot.get_center(), Text.plain(Text.t("MG10_DONE")), 14, Color("#064e3b", a))
 	elif hint_text != "":
-		Draw.panel(self, foot, Color("#fffbeb", a), 10, Color("#f59e0b"), 2)
+		if not draw_image("note", foot, Color(1, 1, 1, a), "stretch"):
+			Draw.panel(self, foot, Color("#fffbeb", a), 10, Color("#f59e0b"), 2)
 		Draw.text_center(self, Text.font, foot.get_center(), Text.plain(Text.t(hint_text)), 12, Color("#92400e", a))

@@ -42,6 +42,15 @@ static func data_schema() -> Dictionary:
 			{"key": "stop_speed", "default": 0.06, "min": 0.01, "max": 1.0, "step": 0.01, "tip": "Below this speed (rad/s) the wheel lands"},
 		],
 		"assets": [
+			{"key": "background", "kind": "image", "default": "", "tip": "Full-screen backdrop, 1066 × 600 (cropped to fill); empty = the game dimmed behind"},
+			{"key": "board", "kind": "image", "default": "", "tip": "The casino frame behind the wheel and the card, 832 × 418 (2:1, stretched; replaces the blinking bulbs too)"},
+			{"key": "face", "kind": "image", "default": "", "tip": "The wheel's face with its rim, square (e.g. 512 × 512): 28 equal slices clockwise, day 1 starting at 12 o'clock; it turns with the wheel, the day numbers are drawn over it"},
+			{"key": "pointer", "kind": "image", "default": "", "tip": "The pointer at the top of the wheel, pointing down, about 34 × 40"},
+			{"key": "hub", "kind": "image", "default": "", "tip": "The centre button, round, square image (shown 92 × 92; SPIN / STOP drawn over it)"},
+			{"key": "legend", "kind": "image", "default": "", "tip": "The legend card beside the wheel before a result, 352 × 370 (about 1:1, stretched; its rows drawn over it)"},
+			{"key": "card", "kind": "image", "default": "", "tip": "The result card, 352 × 370 (about 1:1, stretched; the day, verdict and buttons drawn over it, its edge tells the verdict)"},
+			{"key": "button", "kind": "image", "default": "", "tip": "A button on the result card, 152 × 42 (stretched; its label drawn over it)"},
+			{"key": "button_focused", "kind": "image", "default": "", "tip": "The focused button, 152 × 42 (stretched); empty = the button image (or the code button)"},
 			{"key": "click", "kind": "sound", "default": "click.wav", "tip": "Spin, brake, Continue and choosing a button"},
 			{"key": "tick", "kind": "sound", "default": "click.wav", "tip": "A day passing the pointer"},
 			{"key": "whoosh", "kind": "sound", "default": "breathoff.wav", "tip": "The wheel starts spinning"},
@@ -267,12 +276,15 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(0, 0, 1066, 600), Color(0, 0, 0, 0.6))
+	if not draw_backdrop():
+		draw_rect(Rect2(0, 0, 1066, 600), Color(0, 0, 0, 0.6))
 	var fb: Font = Text.font_bold
 	var board := Rect2(117, 16, 832, 418)
-	Draw.panel(self, board, Color("#2e1065"), 16, Color("#fbbf24"), 3)
-	# Marquee bulbs round the board.
-	var n := 40
+	var framed := draw_image("board", board, Color.WHITE, "stretch")
+	if not framed:
+		Draw.panel(self, board, Color("#2e1065"), 16, Color("#fbbf24"), 3)
+	# Marquee bulbs round the board (the frame image has its own).
+	var n := 0 if framed else 40
 	for i in n:
 		var k := float(i) / n
 		var bp := Vector2(board.position.x + 10 + (board.size.x - 20) * k, board.position.y + 8)
@@ -290,9 +302,16 @@ func _draw_wheel() -> void:
 	var c := CENTER
 	var r := RADIUS
 	Draw.radial_glow(self, c, r * 1.25, Color(1, 0.75, 0.3, 0.25))
-	draw_circle(c, r + 12, Color("#78350f"))
-	draw_circle(c, r + 8, Color("#fbbf24"))
 	var land := state == "result"
+	var face := image("face")
+	if face:
+		# The face image turns with the wheel (day 1 at 12 o'clock at angle 0, as the slices).
+		draw_set_transform(c, angle, Vector2.ONE)
+		draw_texture_fit(self, face, Rect2(-r - 12, -r - 12, (r + 12) * 2, (r + 12) * 2), Color.WHITE, "stretch")
+		draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+	else:
+		draw_circle(c, r + 12, Color("#78350f"))
+		draw_circle(c, r + 8, Color("#fbbf24"))
 	for i in DAYS:
 		var day := i + 1
 		var a0 := -PI / 2 + angle + i * seg_angle()
@@ -301,30 +320,39 @@ func _draw_wheel() -> void:
 		for j in 5:
 			var a := lerpf(a0, a1, j / 4.0)
 			pts.append(c + Vector2(cos(a), sin(a)) * r)
-		var col := day_color(day)
-		if land and day == result_day:
-			col = col.lerp(Color.WHITE, 0.25 + 0.2 * sin(_t * 8.0))
-		Draw.polygon_safe(self, pts, col)
-		draw_line(c, c + Vector2(cos(a0), sin(a0)) * r, Color("#78350f", 0.6), 1.5)
+		var glow := 0.25 + 0.2 * sin(_t * 8.0)
+		if face:
+			# Over the image only the landed day lights up.
+			if land and day == result_day:
+				Draw.polygon_safe(self, pts, Color(1, 1, 1, glow))
+		else:
+			var col := day_color(day)
+			if land and day == result_day:
+				col = col.lerp(Color.WHITE, glow)
+			Draw.polygon_safe(self, pts, col)
+			draw_line(c, c + Vector2(cos(a0), sin(a0)) * r, Color("#78350f", 0.6), 1.5)
 		var mid := (a0 + a1) / 2
 		# The day's number near the rim, upright along the radius.
 		var np := c + Vector2(cos(mid), sin(mid)) * (r - 22)
 		draw_set_transform(np, mid + PI / 2, Vector2.ONE)
 		Draw.text_center(self, Text.font_bold, Vector2(0, 6), str(day), 15, Color("#1e1b4b"))
 		draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+		if face:
+			continue
 		if fertile(day):
 			SpriteArt.draw_heart(self, c + Vector2(cos(mid), sin(mid)) * (r - 52), 7.5, 1.0)
 		if day == OVULATION:
 			var ep := c + Vector2(cos(mid), sin(mid)) * (r - 78)
 			draw_circle(ep, 8, Color("#fff7ed"))
 			draw_circle(ep + Vector2(-2, -2), 3, Color("#fdba74"))
-	# Studs on the rim (they tick past the pointer).
-	for i in DAYS:
+	# Studs on the rim (they tick past the pointer; the face image has its own rim).
+	for i in (0 if face else DAYS):
 		var a := -PI / 2 + angle + i * seg_angle()
 		draw_circle(c + Vector2(cos(a), sin(a)) * (r + 4), 2.5, Color("#fef3c7"))
 	# The hub: SPIN / STOP.
-	draw_circle(c, 46, Color("#78350f"))
-	draw_circle(c, 42, Color("#fbbf24"))
+	if not draw_image("hub", Rect2(c - Vector2(46, 46), Vector2(92, 92))):
+		draw_circle(c, 46, Color("#78350f"))
+		draw_circle(c, 42, Color("#fbbf24"))
 	var hub := "MG11_STOP" if state == "spinning" else "MG11_SPIN"
 	var hub_txt := Text.plain(Text.t(hub))
 	var fs := 18
@@ -333,6 +361,8 @@ func _draw_wheel() -> void:
 	if state != "result" or spins < MAX_SPINS:
 		Draw.text_center(self, Text.font_bold, c + Vector2(0, 6), hub_txt, fs, Color("#78350f"))
 	# The pointer at the top.
+	if draw_image("pointer", Rect2(c + Vector2(-17, -r - 22), Vector2(34, 40))):
+		return
 	var tip := c + Vector2(0, -r + 18)
 	var pp := PackedVector2Array([c + Vector2(-17, -r - 22), c + Vector2(17, -r - 22), tip])
 	Draw.polygon_safe(self, pp, Color("#fef3c7"))
@@ -341,7 +371,8 @@ func _draw_wheel() -> void:
 
 func _draw_legend(fb: Font) -> void:
 	var r := CARD
-	Draw.panel(self, r, Color("#f0eee9"), 14, Color("#fbbf24"), 2)
+	if not draw_image("legend", r, Color.WHITE, "stretch"):
+		Draw.panel(self, r, Color("#f0eee9"), 14, Color("#fbbf24"), 2)
 	var rows := [[1, "MG11_PERIOD", "1–5"], [7, "MG11_AFTER_PERIOD", "6–8"], [10, "MG11_FERTILE", "9–14"],
 		[OVULATION, "MG11_OVULATION", "14"], [20, "MG11_LUTEAL", "15–28"]]
 	var y := r.position.y + 34
@@ -370,7 +401,10 @@ func _draw_card(fb: Font) -> void:
 	var k := clampf(_land_t / 0.25, 0, 1)
 	var possible := fertile(result_day)
 	var edge := Color("#f43f5e") if possible else Color("#5f9b99")
-	Draw.panel(self, r, Color("#f0eee9", k), 14, Color(edge, k), 3)
+	if draw_image("card", r, Color(1, 1, 1, k), "stretch"):
+		Draw.panel(self, r, Color(0, 0, 0, 0), 14, Color(edge, k), 3)
+	else:
+		Draw.panel(self, r, Color("#f0eee9", k), 14, Color(edge, k), 3)
 	var ink := Color("#064e3b", k)
 	var x := r.position.x + 22
 	var w := r.size.x - 44
@@ -409,7 +443,11 @@ func _draw_card(fb: Font) -> void:
 	for b in buttons():
 		var br: Rect2 = b.rect
 		var focused: bool = int(b.id) == sel
-		Draw.panel(self, br, Color("#fbbf24", k) if focused else Color("#fef3c7", k), 21, Color("#b45309", k), 3 if focused else 1)
+		if (focused and draw_image("button_focused", br, Color(1, 1, 1, k), "stretch")) or draw_image("button", br, Color(1, 1, 1, k), "stretch"):
+			if focused:
+				Draw.panel(self, br, Color(0, 0, 0, 0), 21, Color("#b45309", k), 3)
+		else:
+			Draw.panel(self, br, Color("#fbbf24", k) if focused else Color("#fef3c7", k), 21, Color("#b45309", k), 3 if focused else 1)
 		var bt := Text.plain(Text.t(b.key))
 		var bfs := 16
 		while bfs > 11 and fb.get_string_size(bt, HORIZONTAL_ALIGNMENT_LEFT, -1, bfs).x > br.size.x - 16:

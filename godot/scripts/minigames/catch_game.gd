@@ -44,6 +44,16 @@ static func data_schema() -> Dictionary:
 			]},
 		],
 		"assets": [
+			{"key": "background", "kind": "image", "default": "", "tip": "Full-screen backdrop, 1066 × 600 (cropped to fill); empty = the game dimmed behind"},
+			{"key": "board", "kind": "image", "default": "", "tip": "The play board behind the falling things, 832 × 418 (2:1, stretched; counters and legend drawn over it)"},
+			{"key": "food_beans", "kind": "image", "default": "", "tip": "The beans falling (FOOD_BEANS), square, about 64 × 64 (shown 30 px, turning; also its legend icon)"},
+			{"key": "food_nuts", "kind": "image", "default": "", "tip": "The nuts falling (FOOD_NUTS), square, about 64 × 64 (shown 30 px, turning)"},
+			{"key": "food_veg", "kind": "image", "default": "", "tip": "The vegetables falling (FOOD_VEG), square, about 64 × 64 (shown 30 px, turning)"},
+			{"key": "food_fish", "kind": "image", "default": "", "tip": "The fish falling (FOOD_FISH), square, about 64 × 64 (shown 30 px, turning)"},
+			{"key": "food_fruit", "kind": "image", "default": "", "tip": "The fruit falling (FOOD_FRUIT), square, about 64 × 64 (shown 30 px, turning)"},
+			{"key": "bolt", "kind": "image", "default": "", "tip": "The lightning (stress) falling, upright, about 1:2 (shown 22 × 40; also the stress counter's bolts, faint when not yet struck)"},
+			{"key": "cushion", "kind": "image", "default": "", "tip": "The cushion that catches, with its stand, about 130 × 46 (3:1, stretched; flatter with each strike)"},
+			{"key": "reset_note", "kind": "image", "default": "", "tip": "The note after too much stress, 460 × 70 (stretched; its text drawn over it)"},
 			{"key": "solved", "kind": "sound", "default": "finished.wav", "tip": "Enough nutrients caught"},
 		],
 		# The foods' keys (FOOD_ is shared with the iron plate, mg5: only these five are mg9's).
@@ -168,12 +178,22 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+## A food's image slot: FOOD_BEANS → "food_beans".
+static func food_key(f: Dictionary) -> String:
+	return "food_" + str(f.name).trim_prefix("FOOD_").to_lower()
+
+
 func _draw() -> void:
-	draw_rect(Rect2(0, 0, 1066, 600), Color(0, 0, 0, 0.6))
+	if not draw_backdrop():
+		draw_rect(Rect2(0, 0, 1066, 600), Color(0, 0, 0, 0.6))
 	var a := 0.5 if dialog_active else 1.0
 	var fb: Font = Text.font_bold
 	var board := BOARD
-	Draw.panel(self, board, Color("#f0eee9", a), 16, Color("#f43f5e") if _flash > 0 else Color("#d1fae5"), 4 if _flash > 0 else 1)
+	if not draw_image("board", board, Color(1, 1, 1, a), "stretch"):
+		Draw.panel(self, board, Color("#f0eee9", a), 16, Color("#f43f5e") if _flash > 0 else Color("#d1fae5"), 4 if _flash > 0 else 1)
+	elif _flash > 0:
+		Draw.panel(self, board, Color(0, 0, 0, 0), 16, Color("#f43f5e"), 4)
+	var bolt_img := image("bolt")
 	# Counters.
 	draw_string(fb, Vector2(board.position.x + 24, board.position.y + 34), "%s  %d / %d" % [Text.plain(Text.t("MG9_NUTRIENTS")), caught, GOAL], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#064e3b", a))
 	# Stress: three small bolts, filled per strike (the fonts have no ⚡ glyph).
@@ -183,6 +203,9 @@ func _draw() -> void:
 	draw_string(fb, Vector2(bx - 10 - sw, board.position.y + 34), st, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#9f1239", a))
 	for k in MAX_STRIKES:
 		var bc := Vector2(bx + 8 + k * 16, board.position.y + 28)
+		if bolt_img:
+			draw_texture_fit(self, bolt_img, Rect2(bc - Vector2(6, 10), Vector2(12, 20)), Color(1, 1, 1, a * (1.0 if k < strikes else 0.3)))
+			continue
 		var bp := PackedVector2Array([bc + Vector2(2, -9), bc + Vector2(-3, 1), bc + Vector2(0.5, 1), bc + Vector2(-2, 9), bc + Vector2(3.5, -1.5), bc + Vector2(0, -1.5)])
 		if k < strikes:
 			draw_colored_polygon(bp, Color("#facc15", a))
@@ -195,29 +218,36 @@ func _draw() -> void:
 		if ia <= 0:
 			continue
 		if it.kind == "bolt":
+			if bolt_img:
+				draw_texture_fit(self, bolt_img, Rect2(c - Vector2(11, 20), Vector2(22, 40)), Color(1, 1, 1, ia))
+				continue
 			var pts := PackedVector2Array([c + Vector2(4, -18), c + Vector2(-6, 2), c + Vector2(1, 2), c + Vector2(-4, 18), c + Vector2(7, -3), c + Vector2(0, -3)])
 			draw_colored_polygon(pts, Color("#facc15", ia))
 			draw_polyline(pts + PackedVector2Array([pts[0]]), Color("#a16207", ia), 1.5, true)
 		else:
 			var f: Dictionary = FOODS[it.type]
 			draw_set_transform(c, it.rot, Vector2.ONE)
-			draw_circle(Vector2.ZERO, 13, Color(f.col, ia))
-			draw_circle(Vector2(-4, -4), 4, Color(1, 1, 1, 0.4 * ia))
+			if not draw_image(food_key(f), Rect2(-15, -15, 30, 30), Color(1, 1, 1, ia)):
+				draw_circle(Vector2.ZERO, 13, Color(f.col, ia))
+				draw_circle(Vector2(-4, -4), 4, Color(1, 1, 1, 0.4 * ia))
 			draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
 	# The cushion (thinner with each strike).
 	var thick := 26.0 - strikes * 6
 	var cr := Rect2(cushion_x - CUSHION_W / 2, CUSHION_Y - thick / 2, CUSHION_W, thick)
-	Draw.panel(self, cr, Color("#f9a8d4", a), 13, Color("#be185d"), 2)
-	draw_line(Vector2(cushion_x - 10, CUSHION_Y + thick / 2), Vector2(cushion_x - 10, CUSHION_Y + thick / 2 + 20), Color("#be185d", a), 3)
-	draw_line(Vector2(cushion_x + 10, CUSHION_Y + thick / 2), Vector2(cushion_x + 10, CUSHION_Y + thick / 2 + 20), Color("#be185d", a), 3)
+	if not draw_image("cushion", Rect2(cr.position, Vector2(cr.size.x, thick + 20)), Color(1, 1, 1, a), "stretch"):
+		Draw.panel(self, cr, Color("#f9a8d4", a), 13, Color("#be185d"), 2)
+		draw_line(Vector2(cushion_x - 10, CUSHION_Y + thick / 2), Vector2(cushion_x - 10, CUSHION_Y + thick / 2 + 20), Color("#be185d", a), 3)
+		draw_line(Vector2(cushion_x + 10, CUSHION_Y + thick / 2), Vector2(cushion_x + 10, CUSHION_Y + thick / 2 + 20), Color("#be185d", a), 3)
 	# Legend (under the counters).
 	var lx := board.position.x + 24
 	for f in FOODS:
-		draw_circle(Vector2(lx + 8, board.position.y + 56), 7, Color(f.col, a))
+		if not draw_image(food_key(f), Rect2(lx, board.position.y + 48, 16, 16), Color(1, 1, 1, a)):
+			draw_circle(Vector2(lx + 8, board.position.y + 56), 7, Color(f.col, a))
 		var nm := Text.plain(Text.t(f.name))
 		draw_string(Text.font, Vector2(lx + 20, board.position.y + 61), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#065f46", a))
 		lx += 36 + Text.font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 	if _reset_flash > 0:
 		var r := Rect2(1066 / 2 - 230, 200, 460, 70)
-		Draw.panel(self, r, Color("#fff1f2", a), 12, Color("#f43f5e"), 3)
+		if not draw_image("reset_note", r, Color(1, 1, 1, a), "stretch"):
+			Draw.panel(self, r, Color("#fff1f2", a), 12, Color("#f43f5e"), 3)
 		draw_multiline_string(fb, Vector2(r.position.x + 18, r.position.y + 28), Text.plain(Text.t("MG9_RESET")), HORIZONTAL_ALIGNMENT_LEFT, RESET_W, 14, 2, Color("#9f1239", a))
