@@ -172,6 +172,25 @@ Dialogs, the tab's own tools (`header_tools`) and, right-aligned in every tab, t
 same actions from `DevMenu.action_buttons`: test (play), use in game (gamepad), save
 to repo (floppy, green). Editors get the box as `top_actions`.
 
+## Minigames: their data files and the Minigames tab
+
+Each minigame declares what can be tuned without code in its own `static func data_schema()`: `params`
+(numbers: {key, default, min, max, step, tip}), `content` (its lists as plain JSON), `assets` (images by
+res:// / user:// path, sounds by file name in `assets/audio`) and `texts` (i18n key prefixes or exact keys).
+`scripts/minigames/minigame_data.gd` (`MinigameData`) reads `data/minigames/<id>.json` (a missing file or key
+= the schema's default, so defaults must equal the old constants): `num` / `int_of` / `content` / `asset` /
+`texture` / `sfx`; precedence `editing` (the open editor) > `live` (Use in game) > the file > the default.
+Minigames read these as instance vars (`var GOAL: int = MinigameData.int_of(ID, "goal")`); static funcs
+(`fit_problems`) call MinigameData directly. JSON numbers are made whole again by `MinigameData.whole`.
+
+Developer mode > **Minigames** (`scripts/dev/minigame_editor.gd`, `MinigameEditor`): the list, a live playable
+preview (`PREVIEW_K`) with its hint line and buttons, the assets under it (images from the asset browser /
+uploads, sounds from `assets/audio` without the recorded lines), on the right Parameters / Content (JSON) /
+Texts (SK / EN / PT, with the minigame's fit check). Test = full screen with the real DialogBox; Use in game =
+`MinigameData.live`; Save to repo commits `data/minigames/<id>.json`, uploaded images to
+`assets/minigames/<id>-<name>-<hash>.png` and changed strings merged into `data/i18n/*.json`. Local edits in
+`user://minigames_edit.json`; leaving the tab restores the built texts unless Use in game was pressed.
+
 ## Saving from the browser (GitHub commits)
 
 `scripts/dev/github_save.gd` (`GitHubSave`) commits files through the GitHub Git

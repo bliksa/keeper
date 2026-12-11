@@ -230,7 +230,7 @@ func _build_left() -> void:
 func _mark_list() -> void:
 	for id in _list_buttons:
 		var b: Button = _list_buttons[id]
-		b.text = "%s%s  %s\n%s" % ["● " if is_changed(id) else "", id.to_upper(), MinigameData.name_of(id), MinigameData.where_of(id)]
+		b.text = "%s%s  %s\n%s" % ["* " if is_changed(id) else "", id.to_upper(), MinigameData.name_of(id), MinigameData.where_of(id)]
 		var sb: StyleBoxFlat = b.get_theme_stylebox("normal").duplicate()
 		sb.bg_color = Color("#334155") if id == current else Color("#1e293b")
 		b.add_theme_stylebox_override("normal", sb)
@@ -360,7 +360,7 @@ func restart_preview() -> void:
 	g.scale = Vector2(PREVIEW_K, PREVIEW_K)
 	g.hint.connect(_show_hint)
 	g.completed.connect(func():
-		_say("%s completed ✓ (restarting the preview)" % MinigameData.name_of(current))
+		_say("%s completed OK (restarting the preview)" % MinigameData.name_of(current))
 		_restart_timer = 1.5)
 	_holder.add_child(g)
 
@@ -412,14 +412,13 @@ func _fill_assets() -> void:
 			tr.texture = MinigameData.texture(current, key)
 			row.add_child(tr)
 		else:
-			var play := UiKit.dev_button("▶", Vector2(40, 28), 12)
-			play.tooltip_text = "Play"
+			var play := UiKit.icon_button("res://assets/ui/icons/play.svg", "Play the sound", 32)
 			play.pressed.connect(func(): Audio.play_sfx(str(model(current).assets[key]), 0.6))
 			row.add_child(play)
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		info.add_theme_constant_override("separation", 0)
-		var name := UiKit.dev_label(("● " if changed else "") + key, 11, Color("#fde68a") if changed else Color.WHITE, true)
+		var name := UiKit.dev_label(("* " if changed else "") + key, 11, Color("#fde68a") if changed else Color.WHITE, true)
 		name.tooltip_text = str(a.get("tip", ""))
 		name.mouse_filter = Control.MOUSE_FILTER_PASS
 		info.add_child(name)
@@ -448,8 +447,7 @@ func _fill_assets() -> void:
 				set_asset(key, opt.get_item_text(i))
 				Audio.play_sfx(opt.get_item_text(i), 0.6))
 			row.add_child(opt)
-		var reset := UiKit.dev_button("↺", Vector2(28, 28), 12)
-		reset.tooltip_text = "Back to the repo's file"
+		var reset := UiKit.icon_button("res://assets/ui/icons/undo-2.svg", "Back to the repo's file", 32)
 		reset.disabled = not changed
 		reset.pressed.connect(func(): set_asset(key, str(MinigameData.base_value(current, "assets", key))))
 		row.add_child(reset)
@@ -537,7 +535,7 @@ func _fill_params() -> void:
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		info.add_theme_constant_override("separation", 0)
-		info.add_child(UiKit.dev_label(("● " if changed else "") + key, 12, Color("#fde68a") if changed else Color.WHITE, true))
+		info.add_child(UiKit.dev_label(("* " if changed else "") + key, 12, Color("#fde68a") if changed else Color.WHITE, true))
 		var tip := UiKit.dev_label("%s (default %s)" % [str(p.get("tip", "")), str(p.default)], 9, Color("#94a3b8"))
 		tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		tip.custom_minimum_size.x = 250
@@ -567,7 +565,7 @@ func _fill_content() -> void:
 	for c in sc.content:
 		var key: String = c.key
 		var changed := JSON.stringify(m.content[key]) != JSON.stringify(MinigameData.base_value(current, "content", key))
-		_right.add_child(UiKit.dev_label(("● " if changed else "") + key, 12, Color("#fde68a") if changed else Color.WHITE, true))
+		_right.add_child(UiKit.dev_label(("* " if changed else "") + key, 12, Color("#fde68a") if changed else Color.WHITE, true))
 		if str(c.get("tip", "")) != "":
 			var tip := UiKit.dev_label(str(c.tip), 9, Color("#94a3b8"))
 			tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -585,14 +583,14 @@ func _fill_content() -> void:
 			var v: Variant = MinigameData.whole(JSON.parse_string(te.text))
 			var d: Variant = c.default
 			if v == null or typeof(v) != typeof(d):
-				mark.text = "✗ not valid JSON of the same kind (%s): not used" % ("a list" if d is Array else "an object")
+				mark.text = "! not valid JSON of the same kind (%s): not used" % ("a list" if d is Array else "an object")
 				mark.add_theme_color_override("font_color", Color("#f87171"))
 				return
-			mark.text = "✓ valid"
+			mark.text = "OK valid"
 			mark.add_theme_color_override("font_color", Color("#4ade80"))
 			model(current).content[key] = v
 			_changed())
-		var reset := UiKit.dev_button("↺ Back to the repo's list", Vector2(0, 26), 10)
+		var reset := UiKit.dev_button("Back to the repo's list", Vector2(0, 26), 10)
 		reset.disabled = not changed
 		reset.pressed.connect(func():
 			model(current).content[key] = MinigameData.base_value(current, "content", key)
@@ -613,14 +611,14 @@ func _fill_texts() -> void:
 		for p in MinigameData.fit_problems(current):
 			probs.append("%s: %s" % [l, str(p)])
 	Text.language = lang0
-	var fit := UiKit.dev_label("✓ every text fits (sk / en / pt)" if probs.is_empty() else "✗ doesn't fit: " + "; ".join(probs), 10, Color("#4ade80") if probs.is_empty() else Color("#f87171"))
+	var fit := UiKit.dev_label("OK every text fits (sk / en / pt)" if probs.is_empty() else "! doesn't fit: " + "; ".join(probs), 10, Color("#4ade80") if probs.is_empty() else Color("#f87171"))
 	fit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	fit.custom_minimum_size.x = _right.custom_minimum_size.x
 	_right.add_child(fit)
 	for k in m.texts:
 		var key: String = k
 		var changed: bool = m.texts[key] != _orig_texts.get(key, {})
-		_right.add_child(UiKit.dev_label(("● " if changed else "") + key, 11, Color("#fde68a") if changed else Color.WHITE, true))
+		_right.add_child(UiKit.dev_label(("* " if changed else "") + key, 11, Color("#fde68a") if changed else Color.WHITE, true))
 		for l in LANGS:
 			var row := HBoxContainer.new()
 			row.add_child(UiKit.dev_label(l.to_upper(), 10, Color("#64748b")))
@@ -652,7 +650,7 @@ func reset_current() -> void:
 	_say("%s is back to the repo's values." % MinigameData.name_of(current))
 
 
-## The minigame full screen with the real dialog box (Esc / ✕ closes).
+## The minigame full screen with the real dialog box (Esc / Close test ends it).
 func test_play() -> void:
 	close_test()
 	_test_layer = CanvasLayer.new()
@@ -671,18 +669,18 @@ func test_play() -> void:
 		else:
 			box.show_panel(panel))
 	g.completed.connect(func():
-		_say("%s completed ✓" % MinigameData.name_of(current))
+		_say("%s completed OK" % MinigameData.name_of(current))
 		await get_tree().create_timer(0.8).timeout
 		close_test())
 	# The box first: the minigame sends its hint as soon as it is ready.
 	_test_layer.add_child(box)
 	_test_layer.add_child(g)
 	_test_layer.move_child(box, -1)
-	var x := UiKit.dev_button("✕ Close test", Vector2(110, 30), 11)
-	x.position = Vector2(1066 - 118, 8)
+	var x := UiKit.dev_button("Close test (Esc)", Vector2(130, 30), 11)
+	x.position = Vector2(1066 - 138, 8)
 	x.pressed.connect(close_test)
 	_test_layer.add_child(x)
-	_say("Testing %s: Esc or ✕ closes." % MinigameData.name_of(current))
+	_say("Testing %s: Esc or Close test ends it." % MinigameData.name_of(current))
 
 
 func close_test() -> void:
