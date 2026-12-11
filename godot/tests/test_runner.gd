@@ -2338,6 +2338,67 @@ func _run() -> void:
 	DirAccess.remove_absolute(DialogEditor.EDIT_PATH)
 	Text._ready()
 	check(Text.dialogs["2C"].parts.size() == 1 and not Text.characters.has("Luna"), "the game's dialogs back as built")
+
+	step("minigame editor")
+	if FileAccess.file_exists(MinigameEditor.EDIT_FILE):
+		DirAccess.remove_absolute(MinigameEditor.EDIT_FILE)
+	dev._show("minigames")
+	await frames(3)
+	var mge_me: MinigameEditor = dev._minigames
+	check(mge_me != null and mge_me._list_buttons.size() == MinigameData.LIST.size() and MinigameData.ids().size() == 11, "the Minigames tab lists all 11 minigames")
+	var mge_previews_ok := true
+	for id in MinigameData.ids():
+		mge_me.select(id)
+		await frames(3)
+		if mge_me._game == null or not is_instance_valid(mge_me._game) or not mge_me._game.is_inside_tree():
+			mge_previews_ok = false
+	check(mge_previews_ok, "every minigame runs in the preview")
+	check(MinigameEditor.sound_files().has("click.wav") and not MinigameEditor.sound_files().any(func(f): return f.begins_with("DIA_")), "sounds to pick: the game's effects, not the recorded lines")
+	mge_me.select("mg2")
+	await frames(3)
+	var mchoco: ChocoPuzzle = mge_me._game
+	check(mchoco.COLS == 5 and mchoco.tiles.size() == 15 and is_equal_approx(mchoco.scale.x, MinigameEditor.PREVIEW_K), "the chocolate puzzle in the preview with its file's values (5 × 3)")
+	check(mge_me._assets_box.get_child_count() == 3 and MinigameData.texture("mg2", "chocolate") != null, "its assets: the chocolate image and two sounds")
+	mge_me.model("mg2").params.cols = 4
+	mge_me._changed()
+	mge_me.restart_preview()
+	await frames(3)
+	mchoco = mge_me._game
+	check(mchoco.COLS == 4 and mchoco.tiles.size() == 12 and mge_me.is_changed("mg2") and mge_me.changes("mg2").params == ["cols"] and FileAccess.file_exists(MinigameEditor.EDIT_FILE), "a changed number restarts the preview with it (4 × 3), kept locally")
+	var mge_orig_018: String = Text._strings.en.DIA_018
+	mge_me.model("mg2").texts.DIA_018.en = "Put the bar back together."
+	mge_me._apply_texts("mg2")
+	check(Text.t("DIA_018") == "Put the bar back together." or Text.language != "en", "an edited text shows in the preview")
+	var mge_remote := {}
+	for l in MinigameEditor.LANGS:
+		mge_remote[l] = {"OTHER_KEY": "x"}
+	var mge_mfiles := mge_me.build_commit(mge_remote)
+	var mge_mg2_file: Variant = MinigameData.whole(JSON.parse_string((mge_mfiles.get("godot/data/minigames/mg2.json", PackedByteArray()) as PackedByteArray).get_string_from_utf8()))
+	var mge_en_file: Variant = JSON.parse_string((mge_mfiles.get("godot/data/i18n/en.json", PackedByteArray()) as PackedByteArray).get_string_from_utf8())
+	check(mge_mg2_file is Dictionary and mge_mg2_file.params.cols == 4 and mge_mg2_file.params.rows == 3 and mge_mg2_file.assets.chocolate == "res://assets/images/choco.png", "save writes data/minigames/mg2.json with every value")
+	check(mge_en_file is Dictionary and mge_en_file.DIA_018 == "Put the bar back together." and mge_en_file.OTHER_KEY == "x", "… and the changed string into the repo's i18n files")
+	mge_me.test_play()
+	await frames(3)
+	check(mge_me.testing() and mge_me._test_game is ChocoPuzzle and (mge_me._test_game as ChocoPuzzle).COLS == 4 and mge_me._test_game.scale == Vector2.ONE, "test plays it full screen with the edits")
+	mge_me.close_test()
+	await frames(2)
+	mge_me.use_in_game()
+	dev._show("shortcuts")
+	await frames(2)
+	var mge_in_game := ChocoPuzzle.new()
+	check(MinigameData.editing.is_empty() and mge_in_game.COLS == 4 and Text._strings.en.DIA_018 == "Put the bar back together.", "use in game: the game's minigame and text take the edits")
+	mge_in_game.free()
+	dev._show("minigames")
+	await frames(3)
+	mge_me = dev._minigames
+	mge_me.select("mg2")
+	mge_me.reset_current()
+	await frames(2)
+	mge_in_game = ChocoPuzzle.new()
+	check(not mge_me.is_changed("mg2") and MinigameData.live.is_empty() and mge_in_game.COLS == 5 and Text._strings.en.DIA_018 == mge_orig_018, "reset: back to the repo's values")
+	mge_in_game.free()
+	if FileAccess.file_exists(MinigameEditor.EDIT_FILE):
+		DirAccess.remove_absolute(MinigameEditor.EDIT_FILE)
 	dev._show("shortcuts")
 	await frames(2)
 	_finished = true

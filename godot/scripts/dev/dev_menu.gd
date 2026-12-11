@@ -1,7 +1,7 @@
 class_name DevMenu
 extends Control
 ## Developer menu (port of the web "start" screen): shortcuts, the level
-## editor, the animation lab and the dialog editor.
+## editor, the animation lab, the dialog editor and the minigame editor.
 
 signal back
 ## Main handles these: ("skip_intro"), ("boss", iron), ("checkpoint", n)
@@ -14,6 +14,7 @@ var _iron := 20
 var _editor: LevelEditor
 var _lab: AnimLab
 var _dialogs: DialogEditor
+var _minigames: MinigameEditor
 var _gh: GitHubSave
 ## The home button (game logo) at the start of the bar: back to the menu.
 var _home: Button
@@ -67,7 +68,7 @@ func _ready() -> void:
 	_home = home
 	var x := 8.0 + ICON + 8
 	# Tabs as wide as their names (the level editor's header needs the room).
-	for t in [["shortcuts", "Shortcuts", 96.0], ["level", "Levels", 74.0], ["anim", "Animations", 102.0], ["dialogs", "Dialogs", 82.0]]:
+	for t in [["shortcuts", "Shortcuts", 96.0], ["level", "Levels", 74.0], ["anim", "Animations", 102.0], ["dialogs", "Dialogs", 82.0], ["minigames", "Minigames", 96.0]]:
 		var b := UiKit.dev_button(t[1], Vector2(t[2], ICON), 12, Color(0, 0, 0, 0), Color("#94a3b8"))
 		b.position = Vector2(x, (BAR_H - ICON) / 2)
 		b.pressed.connect(_show.bind(t[0]))
@@ -132,7 +133,19 @@ func _show(tab: String) -> void:
 	if _dialogs:
 		_dialogs.queue_free()
 		_dialogs = null
-	if tab == "dialogs":
+	if _minigames:
+		# Free now: it restores the game's texts and drops its preview values.
+		remove_child(_minigames)
+		_minigames.free()
+		_minigames = null
+	if tab == "minigames":
+		_minigames = MinigameEditor.new()
+		_minigames.top = BAR_H
+		_minigames.header = header_tools
+		_minigames.top_actions = actions
+		add_child(_minigames)
+		move_child(_minigames, 1)
+	elif tab == "dialogs":
 		_dialogs = DialogEditor.new()
 		_dialogs.top = BAR_H
 		_dialogs.header = header_tools

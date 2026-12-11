@@ -32,6 +32,8 @@ const LIST := [
 
 ## id -> {params, content, assets} overrides from the editor ("Use in game").
 static var live := {}
+## The editor's current values while it is open (its preview / test): win over `live`.
+static var editing := {}
 static var _files := {}
 static var _schemas := {}
 
@@ -110,7 +112,7 @@ static func file(id: String) -> Dictionary:
 	if not _files.has(id):
 		var d := {}
 		if FileAccess.file_exists(path_of(id)):
-			var v: Variant = JSON.parse_string(FileAccess.get_file_as_string(path_of(id)))
+			var v: Variant = whole(JSON.parse_string(FileAccess.get_file_as_string(path_of(id))))
 			if v is Dictionary:
 				d = v
 		_files[id] = d
@@ -130,6 +132,9 @@ static func default_of(id: String, section: String, key: String) -> Variant:
 
 ## The value the game uses: live override > the file > the schema's default.
 static func value(id: String, section: String, key: String) -> Variant:
+	var e: Dictionary = editing.get(id, {}).get(section, {})
+	if e.has(key):
+		return e[key]
 	var l: Dictionary = live.get(id, {}).get(section, {})
 	if l.has(key):
 		return l[key]
@@ -137,6 +142,38 @@ static func value(id: String, section: String, key: String) -> Variant:
 	if f.has(key):
 		return f[key]
 	return default_of(id, section, key)
+
+
+## The repo's value (the file > the schema's default; no editor overrides).
+static func base_value(id: String, section: String, key: String) -> Variant:
+	var f: Dictionary = file(id).get(section, {})
+	if f.has(key):
+		return f[key]
+	return default_of(id, section, key)
+
+
+static func base_values(id: String, section: String) -> Dictionary:
+	var out := {}
+	for e in schema(id).get(section, []):
+		out[e.key] = base_value(id, section, e.key)
+	return out
+
+
+## After a save from the editor: the committed file is the base until the next build.
+static func set_file(id: String, d: Dictionary) -> void:
+	_files[id] = d
+
+
+## The minigame's own `static func fit_problems()` (texts that don't fit), [] without one.
+static func fit_problems(id: String) -> Array:
+	if not SCRIPTS.has(id):
+		return []
+	var sc: Script = load("res://scripts/minigames/%s.gd" % SCRIPTS[id])
+	for m in sc.get_script_method_list():
+		if m.name == "fit_problems" and m.args.is_empty():
+			var r: Variant = sc.call("fit_problems")
+			return r if r is Array else []
+	return []
 
 
 ## A whole section as the game uses it now (key -> value, every schema key).
@@ -204,6 +241,23 @@ static func text_keys(id: String) -> Array:
 ## The file's content for the given values (what the editor commits): every key of the schema.
 static func to_json(params: Dictionary, contents: Dictionary, assets: Dictionary) -> String:
 	return JSON.stringify({"params": params, "content": contents, "assets": assets}, "  ", false) + "\n"
+
+
+## JSON numbers come back as floats: whole ones become ints again (counts, indexes), deep.
+static func whole(v: Variant) -> Variant:
+	if v is float and is_equal_approx(v, roundf(v)) and absf(v) < 1e9:
+		return int(roundf(v))
+	if v is Array:
+		var a: Array = []
+		for x in v:
+			a.append(whole(x))
+		return a
+	if v is Dictionary:
+		var d := {}
+		for k in v:
+			d[k] = whole(v[k])
+		return d
+	return v
 
 
 ## Forget the cached files (tests, after the editor's save).
