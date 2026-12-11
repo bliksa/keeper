@@ -368,6 +368,20 @@ func _run() -> void:
 				mg_long.append("%s/%s" % [lang, pr])
 	Text.language = lang_t
 	check(mg_long.is_empty(), "every minigame text fits its card / panel / line with KeeperDyslexic in sk / en / pt %s" % str(mg_long))
+	# The data schemas of mg7..mg11: every value has a default, the sounds exist, the texts are found.
+	var schema_bad := []
+	for id in ["mg7", "mg8", "mg9", "mg10", "mg11"]:
+		var sch := MinigameData.schema(id)
+		for sec in ["params", "content", "assets"]:
+			for e in sch[sec]:
+				if MinigameData.value(id, sec, e.key) == null:
+					schema_bad.append("%s/%s has no default" % [id, e.key])
+		for e in sch.assets:
+			if e.kind == "sound" and not ResourceLoader.exists("res://assets/audio/" + MinigameData.sfx(id, e.key)):
+				schema_bad.append("%s/%s: no sound %s" % [id, e.key, MinigameData.sfx(id, e.key)])
+		if MinigameData.text_keys(id).is_empty():
+			schema_bad.append("%s has no texts" % id)
+	check(schema_bad.is_empty(), "the minigames' data schemas (mg7–mg11) have defaults, their sounds and texts %s" % str(schema_bad))
 
 	step("forest intro")
 	main._menu.start_pressed.emit()
@@ -1703,7 +1717,7 @@ func _run() -> void:
 	await finish_dialog("mg8_start")
 	var mg: MemoryGame = main.minigame
 	for rnd in 3:
-		check(mg.phase == "show" and mg.round_i == rnd and mg.shown.size() == MemoryGame.ROUNDS[rnd], "round %d shows %d things" % [rnd + 1, MemoryGame.ROUNDS[rnd]])
+		check(mg.phase == "show" and mg.round_i == rnd and mg.shown.size() == int(mg.ROUNDS[rnd]), "round %d shows %d things" % [rnd + 1, int(mg.ROUNDS[rnd])])
 		mg.skip_show()
 		await frames(2)
 		for k in mg.shown:
@@ -1731,12 +1745,12 @@ func _run() -> void:
 		cg.items[cg.items.size() - 1].y = CatchGame.CUSHION_Y - 10
 		await frames(2)
 	check(cg.caught == 0 and cg.resets == 1, "three lightning strikes restart the round")
-	for i in CatchGame.GOAL:
+	for i in cg.GOAL:
 		cg.items.clear()
 		cg.drop("food", cg.cushion_x)
 		cg.items[0].y = CatchGame.CUSHION_Y - 10
 		await frames(2)
-	check(cg.caught >= CatchGame.GOAL, "twenty nutrients caught")
+	check(cg.caught >= cg.GOAL, "twenty nutrients caught")
 	await finish_dialog("mg9_after")
 	await frames(3)
 	check(Game.checkpoint == 3, "checkpoint 3")
@@ -1746,9 +1760,9 @@ func _run() -> void:
 	await finish_dialog("mg10_start")
 	var pg: PairsGame = main.minigame
 	pg.pick(0, 0)
-	pg.pick(1, (pg.right_order.find(0) + 1) % PairsGame.PAIRS.size())
+	pg.pick(1, (pg.right_order.find(0) + 1) % pg.PAIRS.size())
 	check(pg.wrong == 1 and pg.hint_text != "" and pg.matched.is_empty(), "a wrong pair turns back with a hint")
-	for i in PairsGame.PAIRS.size():
+	for i in pg.PAIRS.size():
 		pg.pick(0, i)
 		pg.pick(1, pg.right_order.find(i))
 	check(pg.all_matched(), "all signals paired with their meaning")
@@ -3039,7 +3053,7 @@ func _climb_wheel(pf: Platformer) -> void:
 	fw.stop_at(12)
 	check(fw.result_day == 12 and fw.spins == 2 and fw.buttons().size() == 2, "a second spin: day 12 (two buttons: spin again, continue)")
 	fw.stop_at(22)
-	check(fw.result_day == 22 and fw.spins == FertilityWheel.MAX_SPINS and fw.buttons().size() == 1 and fw.sel == 1, "after %d spins only Continue is left" % FertilityWheel.MAX_SPINS)
+	check(fw.result_day == 22 and fw.spins == fw.MAX_SPINS and fw.buttons().size() == 1 and fw.sel == 1, "after %d spins only Continue is left" % fw.MAX_SPINS)
 	var lang0 := Text.language
 	var fit := true
 	var texts := true

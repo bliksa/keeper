@@ -3,14 +3,32 @@ extends Minigame
 ## Level 2, minigame 10 ("Priraď symptóm"): pair what the body says with what
 ## it means. A wrong pair turns back with a short hint, not an error.
 
-const PAIRS := [
-	{"sig": "SIG_ENERGY", "exp": "EXP_ENERGY", "hint": "HINT_ENERGY"},
-	{"sig": "SIG_FOCUS", "exp": "EXP_FOCUS", "hint": "HINT_FOCUS"},
-	{"sig": "SIG_LINING", "exp": "EXP_LINING", "hint": "HINT_LINING"},
-	{"sig": "SIG_MUCUS", "exp": "EXP_MUCUS", "hint": "HINT_MUCUS"},
-	{"sig": "SIG_STRESS", "exp": "EXP_STRESS", "hint": "HINT_STRESS"},
-	{"sig": "SIG_IRREGULAR", "exp": "EXP_IRREGULAR", "hint": "HINT_IRREGULAR"},
-]
+const ID := "mg10"
+## The pairs come from data/minigames/mg10.json (MinigameData, Developer mode > Minigames).
+var PAIRS: Array = MinigameData.content(ID, "pairs")
+
+
+## What Developer mode > Minigames can tune (MinigameData).
+static func data_schema() -> Dictionary:
+	return {
+		"content": [
+			{"key": "pairs", "tip": "Signal (sig) ↔ meaning (exp) and the hint after a wrong pair, all i18n keys (at most 6 fit the board)", "default": [
+				{"sig": "SIG_ENERGY", "exp": "EXP_ENERGY", "hint": "HINT_ENERGY"},
+				{"sig": "SIG_FOCUS", "exp": "EXP_FOCUS", "hint": "HINT_FOCUS"},
+				{"sig": "SIG_LINING", "exp": "EXP_LINING", "hint": "HINT_LINING"},
+				{"sig": "SIG_MUCUS", "exp": "EXP_MUCUS", "hint": "HINT_MUCUS"},
+				{"sig": "SIG_STRESS", "exp": "EXP_STRESS", "hint": "HINT_STRESS"},
+				{"sig": "SIG_IRREGULAR", "exp": "EXP_IRREGULAR", "hint": "HINT_IRREGULAR"},
+			]},
+		],
+		"assets": [
+			{"key": "pick", "kind": "sound", "default": "click.wav", "tip": "A card picked"},
+			{"key": "wrong", "kind": "sound", "default": "breathoff.wav", "tip": "A wrong pair turns back"},
+			{"key": "solved", "kind": "sound", "default": "finished.wav", "tip": "All pairs matched"},
+		],
+		# HINT_ is shared with the ability hints: only the pairs' own hint keys.
+		"texts": ["MG10_", "SIG_", "EXP_", "HINT_ENERGY", "HINT_FOCUS", "HINT_LINING", "HINT_MUCUS", "HINT_STRESS", "HINT_IRREGULAR"],
+	}
 
 ## Top of the card columns; the column labels sit just above, the hint line
 ## below; everything stays above the hint panel (y 450).
@@ -23,7 +41,7 @@ const MAX_LINES := 2
 ## Texts that don't fit their place in the current language ([] = all fit; the tests).
 static func fit_problems() -> Array:
 	var out: Array = []
-	for pr in PAIRS:
+	for pr in MinigameData.content(ID, "pairs"):
 		out.append(Draw.fit_problem(pr.sig, Text.font_bold, Text.plain(Text.t(pr.sig)), TEXT_W, 12, MAX_LINES))
 		out.append(Draw.fit_problem(pr.exp, Text.font, Text.plain(Text.t(pr.exp)), TEXT_W, 11, MAX_LINES))
 		out.append(Draw.fit_problem(pr.hint, Text.font, Text.plain(Text.t(pr.hint)), 832 - 24, 12))
@@ -78,7 +96,7 @@ func pick(c: int, i: int) -> void:
 		if matched.has(right_order[i]):
 			return
 		sel_right = i
-	Audio.play_sfx("click.wav", 0.1)
+	Audio.play_sfx(MinigameData.sfx(ID, "pick"), 0.1)
 	if sel_left >= 0 and sel_right >= 0:
 		if right_order[sel_right] == sel_left:
 			matched[sel_left] = true
@@ -86,13 +104,13 @@ func pick(c: int, i: int) -> void:
 			hint_text = ""
 			Audio.play_sfx("cink-%02d.wav" % (1 + matched.size()), 0.5)
 			if all_matched():
-				Audio.play_sfx("finished.wav")
+				Audio.play_sfx(MinigameData.sfx(ID, "solved"))
 				finish(1.5)
 		else:
 			wrong += 1
 			_shake = 0.4
-			hint_text = PAIRS[sel_left].hint
-			Audio.play_sfx("breathoff.wav", 0.3)
+			hint_text = str(PAIRS[sel_left].hint)
+			Audio.play_sfx(MinigameData.sfx(ID, "wrong"), 0.3)
 		sel_left = -1
 		sel_right = -1
 
@@ -157,7 +175,8 @@ func _draw() -> void:
 				border = Color("#f59e0b")
 				bw = 3
 			Draw.panel(self, r, Color("#ecfdf5", a) if done else Color("#f0eee9", a), 10, border, bw)
-			var key: String = PAIRS[pair_i].sig if c == 0 else PAIRS[pair_i].exp
+			var pr: Dictionary = PAIRS[pair_i]
+			var key: String = pr.sig if c == 0 else pr.exp
 			# Text centred vertically in the card, clear of the ✓ on the right.
 			var f: Font = fb if c == 0 else Text.font
 			var fs := 12 if c == 0 else 11

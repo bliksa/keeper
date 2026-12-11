@@ -8,8 +8,9 @@ extends Minigame
 ## day). Up to MAX_SPINS spins, then Continue → completed (Main: back to the climb, the
 ## after-talk mg11_after on the board).
 
+const ID := "mg11"
+## The cycle model (biology, not tuning: the end screen and the climb use it too).
 const DAYS := 28
-const MAX_SPINS := 3
 ## The fertile window (days, inclusive) and ovulation day.
 const FERTILE_FROM := 9
 const OVULATION := 14
@@ -17,13 +18,38 @@ const PERIOD_TO := 5
 const CENTER := Vector2(350, 226)
 const RADIUS := 184.0
 const CARD := Rect2(574, 40, 352, 370)
-## Spin: start speed (rad/s) range, the slowing (per s), the brake, the stop speed.
-const SPIN_MIN := 9.0
-const SPIN_MAX := 13.0
-const DRAG := 0.5
-const DRAG_LIN := 0.35
-const BRAKE := 2.4
-const STOP_SPEED := 0.06
+## Spins and the spin's feel come from data/minigames/mg11.json (MinigameData, Developer
+## mode > Minigames): start speed (rad/s) range, the slowing (per s), the brake, the stop speed.
+var MAX_SPINS: int = MinigameData.int_of(ID, "max_spins")
+var SPIN_MIN: float = MinigameData.num(ID, "spin_min")
+var SPIN_MAX: float = MinigameData.num(ID, "spin_max")
+var DRAG: float = MinigameData.num(ID, "drag")
+var DRAG_LIN: float = MinigameData.num(ID, "drag_lin")
+var BRAKE: float = MinigameData.num(ID, "brake")
+var STOP_SPEED: float = MinigameData.num(ID, "stop_speed")
+
+
+## What Developer mode > Minigames can tune (MinigameData).
+static func data_schema() -> Dictionary:
+	return {
+		"params": [
+			{"key": "max_spins", "default": 3, "min": 1, "max": 8, "step": 1, "tip": "Spins before only Continue is left"},
+			{"key": "spin_min", "default": 9.0, "min": 2.0, "max": 30.0, "step": 0.5, "tip": "Slowest start speed of a spin (rad/s)"},
+			{"key": "spin_max", "default": 13.0, "min": 2.0, "max": 30.0, "step": 0.5, "tip": "Fastest start speed of a spin (rad/s)"},
+			{"key": "drag", "default": 0.5, "min": 0.05, "max": 3.0, "step": 0.05, "tip": "How fast the wheel slows by itself (per s, proportional)"},
+			{"key": "drag_lin", "default": 0.35, "min": 0.0, "max": 3.0, "step": 0.05, "tip": "Steady slowing (rad/s per s) on top of drag"},
+			{"key": "brake", "default": 2.4, "min": 0.2, "max": 10.0, "step": 0.1, "tip": "Slowing (per s) once the player brakes"},
+			{"key": "stop_speed", "default": 0.06, "min": 0.01, "max": 1.0, "step": 0.01, "tip": "Below this speed (rad/s) the wheel lands"},
+		],
+		"assets": [
+			{"key": "click", "kind": "sound", "default": "click.wav", "tip": "Spin, brake, Continue and choosing a button"},
+			{"key": "tick", "kind": "sound", "default": "click.wav", "tip": "A day passing the pointer"},
+			{"key": "whoosh", "kind": "sound", "default": "breathoff.wav", "tip": "The wheel starts spinning"},
+			{"key": "landed", "kind": "sound", "default": "finished.wav", "tip": "The wheel landed on a day"},
+			{"key": "fertile", "kind": "sound", "default": "cink-11.wav", "tip": "It landed in the fertile window"},
+		],
+		"texts": ["MG11_"],
+	}
 
 ## Wheel rotation (rad) and speed (rad/s); state "idle" | "spinning" | "result".
 var angle := 0.0
@@ -126,15 +152,15 @@ func spin(start_speed := -1.0) -> void:
 	state = "spinning"
 	braking = false
 	spins += 1
-	Audio.play_sfx("click.wav", 0.6)
-	Audio.play_sfx("breathoff.wav", 0.3)
+	Audio.play_sfx(MinigameData.sfx(ID, "click"), 0.6)
+	Audio.play_sfx(MinigameData.sfx(ID, "whoosh"), 0.3)
 
 
 ## Presses the brake while it spins.
 func brake() -> void:
 	if state == "spinning" and not braking:
 		braking = true
-		Audio.play_sfx("click.wav", 0.5)
+		Audio.play_sfx(MinigameData.sfx(ID, "click"), 0.5)
 
 
 ## Developer / test shortcut: the wheel lands on `day` now.
@@ -153,16 +179,16 @@ func _land() -> void:
 	results.append(result_day)
 	_land_t = 0.0
 	sel = 0 if spins < MAX_SPINS else 1
-	Audio.play_sfx("finished.wav", 0.5)
+	Audio.play_sfx(MinigameData.sfx(ID, "landed"), 0.5)
 	if fertile(result_day):
-		Audio.play_sfx("cink-11.wav", 0.5)
+		Audio.play_sfx(MinigameData.sfx(ID, "fertile"), 0.5)
 
 
 ## Continue (after at least one spin): back to the climb.
 func continue_game() -> void:
 	if state != "result" or _done:
 		return
-	Audio.play_sfx("click.wav", 0.5)
+	Audio.play_sfx(MinigameData.sfx(ID, "click"), 0.5)
 	finish(0.2)
 
 
@@ -201,7 +227,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif state == "result" and (event.is_action_pressed("move_left") or event.is_action_pressed("move_right")):
 		if spins < MAX_SPINS:
 			sel = 1 - sel
-			Audio.play_sfx("click.wav", 0.3)
+			Audio.play_sfx(MinigameData.sfx(ID, "click"), 0.3)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -233,7 +259,7 @@ func _process(delta: float) -> void:
 		if seg != _last_seg:
 			_last_seg = seg
 			if _tick_cd <= 0:
-				Audio.play_sfx("click.wav", clampf(0.15 + speed * 0.02, 0.15, 0.4))
+				Audio.play_sfx(MinigameData.sfx(ID, "tick"), clampf(0.15 + speed * 0.02, 0.15, 0.4))
 				_tick_cd = 0.05
 		if speed <= STOP_SPEED:
 			_land()
