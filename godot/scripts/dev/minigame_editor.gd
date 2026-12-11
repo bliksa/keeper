@@ -266,19 +266,6 @@ func _build_middle() -> void:
 	_hint_buttons.position = Vector2(MID_X, hy + 30)
 	_hint_buttons.add_theme_constant_override("separation", 4)
 	add_child(_hint_buttons)
-	var ay := hy + 58
-	var head := UiKit.dev_label("Assets", 12, Color("#94a3b8"), true)
-	head.position = Vector2(MID_X, ay)
-	add_child(head)
-	var scroll := ScrollContainer.new()
-	scroll.position = Vector2(MID_X, ay + 18)
-	scroll.size = Vector2(1066 * PREVIEW_K, 600 - ay - 18 - 26)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	add_child(scroll)
-	_assets_box = VBoxContainer.new()
-	_assets_box.custom_minimum_size.x = 1066 * PREVIEW_K - 12
-	_assets_box.add_theme_constant_override("separation", 4)
-	scroll.add_child(_assets_box)
 	_status = UiKit.dev_label("", 10, Color("#94a3b8"))
 	_status.position = Vector2(MID_X, 600 - 22)
 	_status.size = Vector2(1066 - MID_X - 8, 18)
@@ -290,8 +277,8 @@ func _build_right() -> void:
 	tabs.position = Vector2(RIGHT_X, top + 8)
 	tabs.add_theme_constant_override("separation", 4)
 	add_child(tabs)
-	for t in [["params", "Parameters"], ["content", "Content"], ["texts", "Texts"]]:
-		var b := UiKit.dev_button(t[1], Vector2(124, 30), 12, Color("#1e293b"), Color("#94a3b8"))
+	for t in [["params", "Numbers"], ["content", "Content"], ["assets", "Images & sounds"], ["texts", "Texts"]]:
+		var b := UiKit.dev_button(t[1], Vector2(0, 30), 11, Color("#1e293b"), Color("#94a3b8"))
 		b.pressed.connect(func():
 			section = t[0]
 			_fill_right())
@@ -340,7 +327,6 @@ func select(id: String) -> void:
 	_title.text = "%s · %s" % [id.to_upper(), MinigameData.name_of(id)]
 	_where.text = "%s · data/minigames/%s.json" % [MinigameData.where_of(id), id]
 	_mark_list()
-	_fill_assets()
 	_fill_right()
 	restart_preview()
 
@@ -395,12 +381,18 @@ func _fill_assets() -> void:
 		c.queue_free()
 	var sc := MinigameData.schema(current)
 	if sc.assets.is_empty():
-		_assets_box.add_child(UiKit.dev_label("This minigame is drawn in code: no image or sound files.", 10, Color("#64748b")))
+		_empty("No image slots or sounds in this minigame yet.")
 		return
+	_empty("Images replace the art drawn in code (an empty slot = the code art). Pick one from the game's assets or upload a PNG / JPG / WebP; the tip says where it goes and its shape.")
 	var m := model(current)
-	for a in sc.assets:
+	var assets: Array = sc.assets.filter(func(a): return a.kind == "image") + sc.assets.filter(func(a): return a.kind != "image")
+	var kind0 := ""
+	for a in assets:
+		if a.kind != kind0:
+			kind0 = a.kind
+			_assets_box.add_child(UiKit.dev_label("Images" if kind0 == "image" else "Sounds", 12, Color("#94a3b8"), true))
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
+		row.add_theme_constant_override("separation", 4)
 		var key: String = a.key
 		var val: String = str(m.assets.get(key, ""))
 		var changed := val != str(MinigameData.base_value(current, "assets", key))
@@ -410,6 +402,12 @@ func _fill_assets() -> void:
 			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			tr.texture = MinigameData.texture(current, key)
+			if tr.texture == null:
+				var code := UiKit.dev_label("code", 9, Color("#64748b"))
+				code.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				code.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+				code.set_anchors_preset(Control.PRESET_FULL_RECT)
+				tr.add_child(code)
 			row.add_child(tr)
 		else:
 			var play := UiKit.icon_button("res://assets/ui/icons/play.svg", "Play the sound", 32)
@@ -417,25 +415,28 @@ func _fill_assets() -> void:
 			row.add_child(play)
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info.custom_minimum_size.x = 120
 		info.add_theme_constant_override("separation", 0)
-		var name := UiKit.dev_label(("* " if changed else "") + key, 11, Color("#fde68a") if changed else Color.WHITE, true)
-		name.tooltip_text = str(a.get("tip", ""))
-		name.mouse_filter = Control.MOUSE_FILTER_PASS
-		info.add_child(name)
-		var shown := AssetBrowser.label(val) if a.kind == "image" else val
-		var p := UiKit.dev_label(shown, 9, Color("#94a3b8"))
+		info.add_child(UiKit.dev_label(("* " if changed else "") + key, 11, Color("#fde68a") if changed else Color.WHITE, true))
+		var shown := (AssetBrowser.label(val) if val != "" else "drawn in code") if a.kind == "image" else val
+		var p := UiKit.dev_label(shown, 9, Color("#cbd5e1"))
 		p.clip_text = true
-		p.custom_minimum_size.x = 200
 		info.add_child(p)
+		var tip := UiKit.dev_label(str(a.get("tip", "")), 9, Color("#94a3b8"))
+		tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		info.add_child(tip)
 		row.add_child(info)
 		if a.kind == "image":
-			var pick := UiKit.dev_button("Pick…", Vector2(56, 28), 11)
-			pick.tooltip_text = "Pick an image from the game's assets or upload one"
+			var pick := UiKit.icon_button("res://assets/ui/icons/image-plus.svg", "Pick an image from the game's assets or upload one", 32)
 			pick.pressed.connect(open_assets.bind(key))
 			row.add_child(pick)
+			var clear := UiKit.icon_button("res://assets/ui/icons/x.svg", "No image: the art drawn in code", 32)
+			clear.disabled = val == ""
+			clear.pressed.connect(func(): set_asset(key, ""))
+			row.add_child(clear)
 		else:
 			var opt := OptionButton.new()
-			opt.custom_minimum_size = Vector2(150, 28)
+			opt.custom_minimum_size = Vector2(130, 28)
 			opt.add_theme_font_size_override("font_size", 10)
 			var files := sound_files()
 			if not val in files:
@@ -472,7 +473,7 @@ static func sound_files() -> Array:
 func set_asset(key: String, val: String) -> void:
 	model(current).assets[key] = val
 	_changed()
-	_fill_assets()
+	_fill_right()
 
 
 func open_assets(key: String) -> void:
@@ -482,14 +483,14 @@ func open_assets(key: String) -> void:
 	_assets_dlg.top = top
 	_assets_dlg.title = "Image for %s · %s" % [MinigameData.name_of(current), key]
 	_assets_dlg.start_path = str(model(current).assets.get(key, ""))
+	_assets_dlg.none_label = "Drawn in code"
 	_assets_dlg.in_use = func(path: String) -> bool:
 		for id in edits:
 			if path in edits[id].assets.values():
 				return true
 		return false
 	_assets_dlg.picked.connect(func(path: String):
-		if path != "":
-			set_asset(key, path)
+		set_asset(key, path)
 		_assets_dlg.queue_free()
 		_assets_dlg = null)
 	_assets_dlg.closed.connect(func(): _assets_dlg = null)
@@ -511,6 +512,9 @@ func _fill_right() -> void:
 	match section:
 		"params": _fill_params()
 		"content": _fill_content()
+		"assets":
+			_assets_box = _right
+			_fill_assets()
 		"texts": _fill_texts()
 
 
@@ -790,6 +794,5 @@ func save_to_repo() -> void:
 			_orig_texts[k] = m.texts[k].duplicate()
 	_save_local()
 	_mark_list()
-	_fill_assets()
 	_fill_right()
 	_say("Saved %s · the game rebuilds in ~2 min." % ", ".join(ids))

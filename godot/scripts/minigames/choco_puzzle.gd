@@ -28,6 +28,10 @@ static func data_schema() -> Dictionary:
 		],
 		"assets": [
 			{"key": "chocolate", "kind": "image", "default": "res://assets/images/choco.png", "tip": "The whole bar, shown while the dialog talks"},
+			{"key": "background", "kind": "image", "default": "", "tip": "Full-screen backdrop, 1066 × 600 (cropped to fill); empty = the game dimmed behind"},
+			{"key": "picture", "kind": "image", "default": "", "tip": "A picture cut into the pieces (cols × rows, e.g. 5:3): the puzzle shows parts of it instead of numbers"},
+			{"key": "board", "kind": "image", "default": "", "tip": "The tray under the pieces (stretched to the board)"},
+			{"key": "piece", "kind": "image", "default": "", "tip": "One piece's background, square (under its number)"},
 			{"key": "swap", "kind": "sound", "default": "click.wav", "tip": "Two pieces swapped"},
 			{"key": "solved", "kind": "sound", "default": "finished.wav", "tip": "The bar is whole again"},
 		],
@@ -129,7 +133,8 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(0, 0, 1066, 600), Color(0, 0, 0, 0.6))
+	if not draw_backdrop():
+		draw_rect(Rect2(0, 0, 1066, 600), Color(0, 0, 0, 0.6))
 	if dialog_active and _choco:
 		var w := 448.0
 		var h := w * _choco.get_height() / _choco.get_width()
@@ -139,15 +144,30 @@ func _draw() -> void:
 	var border := Color("#1a0a04")
 	if _solve_flash > 0:
 		border = Color("#1a0a04").lerp(Color("#5f9b99"), sin(_solve_flash / 1.5 * PI))
-	Draw.panel(self, b, Color("#2a1307"), 10, border, 4)
+	if not draw_image("board", b, Color.WHITE, "stretch"):
+		Draw.panel(self, b, Color("#2a1307"), 10, border, 4)
+	elif _solve_flash > 0:
+		Draw.panel(self, b, Color(0, 0, 0, 0), 10, border, 4)
+	var pic := image("picture")
 	for i in tiles.size():
 		var r := _tile_rect(i)
 		var sel := i == selected
 		if sel:
 			r = r.grow(-2)
-		Draw.panel(self, r, Color.WHITE if sel else Color("#3e1f0e"), 3)
-		draw_rect(Rect2(r.position, Vector2(r.size.x, r.size.y / 2)), Color(1, 1, 1, 0.06))
+		if pic:
+			# The picture cut into COLS × ROWS: this tile shows the part of the piece it holds.
+			var ps := pic.get_size() / Vector2(COLS, ROWS)
+			var src := Rect2(Vector2(tiles[i] % COLS, tiles[i] / COLS) * ps, ps)
+			draw_texture_rect_region(pic, r, src, Color(1, 1, 1, 0.75) if sel else Color.WHITE)
+			if sel:
+				Draw.panel(self, r, Color(0, 0, 0, 0), 3, Color.WHITE, 3)
+		else:
+			if not draw_image("piece", r, Color(1.3, 1.3, 1.3) if sel else Color.WHITE, "stretch"):
+				Draw.panel(self, r, Color.WHITE if sel else Color("#3e1f0e"), 3)
+				draw_rect(Rect2(r.position, Vector2(r.size.x, r.size.y / 2)), Color(1, 1, 1, 0.06))
 		if i == cursor and not sel:
 			Draw.panel(self, r.grow(2), Color(0, 0, 0, 0), 4, Color.WHITE, 3)
+		if pic:
+			continue
 		Draw.text_center(self, Text.font_bold, r.get_center() + Vector2(1, 1), str(tiles[i] + 1), 30, Color(0, 0, 0, 0.6))
 		Draw.text_center(self, Text.font_bold, r.get_center(), str(tiles[i] + 1), 30, Color("#3e1f0e") if sel else Color("#ddb892"))

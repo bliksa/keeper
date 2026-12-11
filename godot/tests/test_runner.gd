@@ -2372,7 +2372,21 @@ func _run() -> void:
 	await frames(3)
 	var mchoco: ChocoPuzzle = mge_me._game
 	check(mchoco.COLS == 5 and mchoco.tiles.size() == 15 and is_equal_approx(mchoco.scale.x, MinigameEditor.PREVIEW_K), "the chocolate puzzle in the preview with its file's values (5 × 3)")
-	check(mge_me._assets_box.get_child_count() == 3 and MinigameData.texture("mg2", "chocolate") != null, "its assets: the chocolate image and two sounds")
+	mge_me.section = "assets"
+	mge_me._fill_right()
+	await frames(2)
+	var mge_rows: Array = mge_me._right.get_children().filter(func(c): return c is HBoxContainer)
+	check(mge_rows.size() == MinigameData.schema("mg2").assets.size() and mge_rows.size() >= 6 and MinigameData.texture("mg2", "chocolate") != null and MinigameData.texture("mg2", "picture") == null, "its assets: image slots (the bar, a picture, the board …; empty = code art) and sounds")
+	check(mge_me._game.image("picture") == null, "an empty image slot: the minigame draws its code art")
+	mge_me.set_asset("picture", "res://assets/images/choco.png")
+	mge_me.restart_preview()
+	await frames(3)
+	check(mge_me._game.image("picture") != null and mge_me.changes("mg2").assets == ["picture"], "a picked image goes into its slot (the puzzle shows parts of the picture)")
+	mge_me.set_asset("picture", "")
+	mge_me.restart_preview()
+	await frames(2)
+	mge_me.section = "params"
+	mge_me._fill_right()
 	mge_me.model("mg2").params.cols = 4
 	mge_me._changed()
 	mge_me.restart_preview()
