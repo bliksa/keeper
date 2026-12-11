@@ -45,6 +45,18 @@ static func data_schema() -> Dictionary:
 			 ["corner", 2], ["corner", 1], ["straight", 1], ["straight", 1], ["corner", 0], ["corner", 3], ["empty", 0], ["empty", 0]],
 		]},
 		],
+		"assets": [
+			{"key": "background", "kind": "image", "default": "", "tip": "Full-screen backdrop, 1066 × 600 (cropped to fill); empty = the game dimmed behind"},
+			{"key": "board", "kind": "image", "default": "", "tip": "The square board under the cells, 320 × 320 (stretched)"},
+			{"key": "cell", "kind": "image", "default": "", "tip": "One cell's tile under its pipe, square (stretched; empty cells too)"},
+			{"key": "pipe_straight", "kind": "image", "default": "", "tip": "The straight pipe, square: drawn top to bottom (open up and down); the game turns it"},
+			{"key": "pipe_corner", "kind": "image", "default": "", "tip": "The corner pipe, square: drawn open up and right; the game turns it"},
+			{"key": "pipe_cross", "kind": "image", "default": "", "tip": "The cross pipe, square: open on all four sides; the game turns it"},
+			{"key": "badge_water", "kind": "image", "default": "", "tip": "Where the water comes in (left of row 2; code art: a blue disc with a drop), round / square, about 40 px"},
+			{"key": "badge_coffee", "kind": "image", "default": "", "tip": "Where the coffee comes in (left of row 3; code art: a brown disc with a cup), round / square, about 40 px"},
+			{"key": "badge_kyra", "kind": "image", "default": "", "tip": "Kyra, where the water must go (right of row 2; code art: a pink disc with a girl), round / square, about 40 px"},
+			{"key": "badge_trash", "kind": "image", "default": "", "tip": "The trash, where the coffee must go (right of row 3; code art: a grey disc with a bin), round / square, about 40 px"},
+		],
 		"texts": ["DIA_028"],
 	}
 
@@ -180,22 +192,25 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(0, 0, 1066, 600), Color(0, 0, 0, 0.4))
+	if not draw_backdrop():
+		draw_rect(Rect2(0, 0, 1066, 600), Color(0, 0, 0, 0.4))
 	var b := _board()
 	var fade := 0.5 if dialog_active else 1.0
-	Draw.panel(self, b, Color("#1e293b", fade), 10, Color("#334155", fade), 4)
+	if not draw_image("board", b, Color(1, 1, 1, fade), "stretch"):
+		Draw.panel(self, b, Color("#1e293b", fade), 10, Color("#334155", fade), 4)
 	for i in cells.size():
 		var r := _cell_rect(i)
-		Draw.panel(self, r, Color("#0f172a", fade), 5)
+		if not draw_image("cell", r, Color(1, 1, 1, fade), "stretch"):
+			Draw.panel(self, r, Color("#0f172a", fade), 5)
 		if i == cursor and not dialog_active:
 			Draw.panel(self, r.grow(2), Color(0, 0, 0, 0), 6, Color.WHITE, 3)
 		_draw_pipe(cells[i], r, fade)
 	var s := (BOARD - PAD * 2 - GAP * (N - 1)) / N
 	var row_y := func(row: int) -> float: return b.position.y + PAD + row * (s + GAP) + s / 2
-	_badge(Vector2(b.position.x - 48, row_y.call(1)), Color("#60a5fa"), "drop")
-	_badge(Vector2(b.position.x - 48, row_y.call(2)), Color("#92400e"), "cup")
-	_badge(Vector2(b.end.x + 48, row_y.call(1)), Color("#fb7185"), "girl")
-	_badge(Vector2(b.end.x + 48, row_y.call(2)), Color("#4b5563"), "trash")
+	_badge(Vector2(b.position.x - 48, row_y.call(1)), Color("#60a5fa"), "drop", "badge_water")
+	_badge(Vector2(b.position.x - 48, row_y.call(2)), Color("#92400e"), "cup", "badge_coffee")
+	_badge(Vector2(b.end.x + 48, row_y.call(1)), Color("#fb7185"), "girl", "badge_kyra")
+	_badge(Vector2(b.end.x + 48, row_y.call(2)), Color("#4b5563"), "trash", "badge_trash")
 	if solved:
 		Draw.panel(self, b, Color(0, 0, 0, 0), 10, Color("#34d399", 0.6 + _glow * 0.4), 4)
 
@@ -208,6 +223,12 @@ func _draw_pipe(c: Dictionary, r: Rect2, fade: float) -> void:
 	var ctr := r.get_center()
 	var half := r.size.x / 2
 	draw_set_transform(ctr, c.shown * PI / 2, Vector2.ONE)
+	# An image of the pipe kind (drawn in its rotation-0 shape) turns like the code art.
+	var tex := image("pipe_" + str(c.type))
+	if tex:
+		draw_texture_fit(self, tex, Rect2(-half, -half, half * 2, half * 2), Color(1, 1, 1, fade), "stretch")
+		draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+		return
 	match c.type:
 		"straight":
 			draw_rect(Rect2(-w / 2, -half, w, half * 2), col)
@@ -221,7 +242,9 @@ func _draw_pipe(c: Dictionary, r: Rect2, fade: float) -> void:
 	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
 
 
-func _badge(c: Vector2, col: Color, kind: String) -> void:
+func _badge(c: Vector2, col: Color, kind: String, key: String) -> void:
+	if draw_image(key, Rect2(c - Vector2(20, 20), Vector2(40, 40))):
+		return
 	draw_circle(c, 20, col)
 	draw_arc(c, 20, 0, TAU, 32, Color.WHITE, 2.0, true)
 	var w := Color.WHITE

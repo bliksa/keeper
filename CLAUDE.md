@@ -182,10 +182,16 @@ res:// / user:// path, sounds by file name in `assets/audio`) and `texts` (i18n 
 `texture` / `sfx`; precedence `editing` (the open editor) > `live` (Use in game) > the file > the default.
 Minigames read these as instance vars (`var GOAL: int = MinigameData.int_of(ID, "goal")`); static funcs
 (`fit_problems`) call MinigameData directly. JSON numbers are made whole again by `MinigameData.whole`.
+**Image slots** replace code art: an image asset with `"default": ""` (empty = the code art; its tip says
+where it goes and its shape). The base `Minigame` has `image(key)`, `draw_image(key, rect, modulate, fit)`
+(false when empty → draw the code art; fit contain / cover / stretch) and `draw_backdrop()` (the full-screen
+`background` slot, instead of the dim). Text, cursors and outlines stay drawn over images. Every minigame has
+`background` plus its own (boards, cards, tiles, items per id like `food_<id>` / `product_<id>`, pipe shapes,
+the wheel's face / pointer / hub …); the tests put an image in every slot and draw each minigame.
 
 Developer mode > **Minigames** (`scripts/dev/minigame_editor.gd`, `MinigameEditor`): the list, a live playable
 preview (`PREVIEW_K`) with its hint line and buttons, the assets under it (images from the asset browser /
-uploads, sounds from `assets/audio` without the recorded lines), on the right Parameters / Content (JSON) /
+uploads, sounds from `assets/audio` without the recorded lines), on the right Numbers / Content (JSON) / Images & sounds (pick or upload; ✕ = back to code art) /
 Texts (SK / EN / PT, with the minigame's fit check). Test = full screen with the real DialogBox; Use in game =
 `MinigameData.live`; Save to repo commits `data/minigames/<id>.json`, uploaded images to
 `assets/minigames/<id>-<name>-<hash>.png` and changed strings merged into `data/i18n/*.json`. Local edits in

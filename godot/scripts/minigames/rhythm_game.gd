@@ -26,6 +26,13 @@ static func data_schema() -> Dictionary:
 			{"key": "lead_in", "default": 1.5, "min": 0.5, "max": 5.0, "step": 0.1, "tip": "Seconds before the first beat reaches the ring"},
 		],
 		"assets": [
+			{"key": "background", "kind": "image", "default": "", "tip": "Full-screen backdrop, 1066 × 600 (cropped to fill); empty = the game dimmed behind"},
+			{"key": "board", "kind": "image", "default": "", "tip": "The board under the track and the energy bar, 832 × 370 (stretched)"},
+			{"key": "track", "kind": "image", "default": "", "tip": "The line the beats travel along, a long thin strip, 772 × 16 (stretched)"},
+			{"key": "target", "kind": "image", "default": "", "tip": "The ring where a beat is caught, round / square, about 88 px (it pulses on a hit; a green / red ring flashes over it)"},
+			{"key": "beat", "kind": "image", "default": "", "tip": "A beat travelling to the ring, round / square, about 32 px (every 4th a bit bigger; tinted green when caught, grey when missed)"},
+			{"key": "bar", "kind": "image", "default": "", "tip": "The empty energy bar, a long strip, 752 × 22 (stretched)"},
+			{"key": "bar_fill", "kind": "image", "default": "", "tip": "The energy bar when full, 752 × 22 (stretched; only its left part shows, as far as it is filled)"},
 			{"key": "done", "kind": "sound", "default": "finished.wav", "tip": "The energy bar is full"},
 			{"key": "miss", "kind": "sound", "default": "click.wav", "tip": "A press with no beat in the ring"},
 		],
@@ -133,20 +140,29 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(0, 0, 1066, 600), Color(0, 0, 0, 0.6))
+	if not draw_backdrop():
+		draw_rect(Rect2(0, 0, 1066, 600), Color(0, 0, 0, 0.6))
 	var a := 0.5 if dialog_active else 1.0
 	var fb: Font = Text.font_bold
 	var board := Rect2(117, 40, 832, 370)
-	Draw.panel(self, board, Color("#f0eee9", a), 16, Color("#d1fae5"), 1)
+	if not draw_image("board", board, Color(1, 1, 1, a), "stretch"):
+		Draw.panel(self, board, Color("#f0eee9", a), 16, Color("#d1fae5"), 1)
 	# Track and the ring.
-	draw_line(Vector2(board.position.x + 30, LINE_Y), Vector2(board.end.x - 30, LINE_Y), Color("#a7f3d0", a), 4.0)
+	if not draw_image("track", Rect2(board.position.x + 30, LINE_Y - 8, board.size.x - 60, 16), Color(1, 1, 1, a), "stretch"):
+		draw_line(Vector2(board.position.x + 30, LINE_Y), Vector2(board.end.x - 30, LINE_Y), Color("#a7f3d0", a), 4.0)
 	var ring := Color("#059669", a)
 	if _flash > 0:
 		ring = Color("#34d399")
 	elif _miss_flash > 0:
 		ring = Color("#f43f5e")
-	draw_arc(Vector2(TARGET_X, LINE_Y), 34 + (_flash * 20), 0, TAU, 48, ring, 5.0, true)
-	draw_arc(Vector2(TARGET_X, LINE_Y), 44, 0, TAU, 48, Color(ring, 0.25), 2.0, true)
+	var ring_r := 44 + _flash * 20
+	if draw_image("target", Rect2(Vector2(TARGET_X, LINE_Y) - Vector2(ring_r, ring_r), Vector2(ring_r, ring_r) * 2), Color(1, 1, 1, a)):
+		# The hit / miss flash stays readable over the image.
+		if _flash > 0 or _miss_flash > 0:
+			draw_arc(Vector2(TARGET_X, LINE_Y), 34 + (_flash * 20), 0, TAU, 48, ring, 5.0, true)
+	else:
+		draw_arc(Vector2(TARGET_X, LINE_Y), 34 + (_flash * 20), 0, TAU, 48, ring, 5.0, true)
+		draw_arc(Vector2(TARGET_X, LINE_Y), 44, 0, TAU, 48, Color(ring, 0.25), 2.0, true)
 	# Beats travelling in from the right.
 	for i in range(maxi(0, _next - 3), _next + 10):
 		var x := TARGET_X + (_beat_time(i) - _time) * SPEED
@@ -156,12 +172,24 @@ func _draw() -> void:
 		if _done_beats.has(i):
 			col = Color("#34d399", 0.9) if _done_beats[i] else Color("#94a3b8", 0.5)
 		var r := 16.0 + (6.0 if i % 4 == 0 else 0.0)
-		draw_circle(Vector2(x, LINE_Y), r, col)
-		draw_circle(Vector2(x - r * 0.3, LINE_Y - r * 0.3), r * 0.3, Color(1, 1, 1, 0.5 * a))
+		var tint := Color(1, 1, 1, a)
+		if _done_beats.has(i):
+			tint = Color(0.6, 1, 0.75, 0.9) if _done_beats[i] else Color(0.6, 0.65, 0.7, 0.5)
+		if not draw_image("beat", Rect2(x - r, LINE_Y - r, r * 2, r * 2), tint):
+			draw_circle(Vector2(x, LINE_Y), r, col)
+			draw_circle(Vector2(x - r * 0.3, LINE_Y - r * 0.3), r * 0.3, Color(1, 1, 1, 0.5 * a))
 	# Energy bar.
 	var bar := Rect2(board.position.x + 40, board.end.y - 64, board.size.x - 80, 22)
-	Draw.panel(self, bar, Color("#d1fae5", a), 11)
-	Draw.panel(self, Rect2(bar.position, Vector2(bar.size.x * minf(1, hits / float(NEED)), bar.size.y)), Color("#10b981", a), 11)
+	var fill_k := minf(1, hits / float(NEED))
+	if not draw_image("bar", bar, Color(1, 1, 1, a), "stretch"):
+		Draw.panel(self, bar, Color("#d1fae5", a), 11)
+	var fill_tex := image("bar_fill")
+	if fill_tex:
+		# The full bar's image, cut at the filled part.
+		var fts := fill_tex.get_size()
+		draw_texture_rect_region(fill_tex, Rect2(bar.position, Vector2(bar.size.x * fill_k, bar.size.y)), Rect2(Vector2.ZERO, Vector2(fts.x * fill_k, fts.y)), Color(1, 1, 1, a))
+	else:
+		Draw.panel(self, Rect2(bar.position, Vector2(bar.size.x * fill_k, bar.size.y)), Color("#10b981", a), 11)
 	draw_string(fb, Vector2(bar.position.x, bar.position.y - 12), "%s  %d / %d" % [Text.plain(Text.t("MG6_ENERGY")), hits, NEED], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#064e3b", a))
 	var mtxt := "%s %d" % [Text.plain(Text.t("MG6_MISSES")), misses]
 	var mw := Text.font.get_string_size(mtxt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
