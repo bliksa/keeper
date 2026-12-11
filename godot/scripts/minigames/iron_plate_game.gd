@@ -38,6 +38,17 @@ static func data_schema() -> Dictionary:
 				]},
 		],
 		"assets": [
+			{"key": "background", "kind": "image", "default": "", "tip": "Full-screen backdrop, 1066 × 600 (cropped to fill); empty = the game dimmed behind"},
+			{"key": "card", "kind": "image", "default": "", "tip": "A food card's background, 196 × 150 (stretched; the chosen / right / wrong outline is drawn over it)"},
+			{"key": "plate", "kind": "image", "default": "", "tip": "The plate counter's pill under the cards, wide (about 180 × 30, stretched, under its text)"},
+			{"key": "food_lentils", "kind": "image", "default": "", "tip": "The lentils' picture on their card (code art: a coloured blob), square, about 52 px, top left of the card"},
+			{"key": "food_seeds", "kind": "image", "default": "", "tip": "The pumpkin seeds' picture on their card, square, about 52 px"},
+			{"key": "food_orange", "kind": "image", "default": "", "tip": "The orange's picture on its card, square, about 52 px"},
+			{"key": "food_pepper", "kind": "image", "default": "", "tip": "The pepper's picture on its card, square, about 52 px"},
+			{"key": "food_tea", "kind": "image", "default": "", "tip": "The tea's picture on its card, square, about 52 px"},
+			{"key": "food_coffee", "kind": "image", "default": "", "tip": "The coffee's picture on its card, square, about 52 px"},
+			{"key": "food_cola", "kind": "image", "default": "", "tip": "The cola's picture on its card, square, about 52 px"},
+			{"key": "food_candy", "kind": "image", "default": "", "tip": "The candy's picture on its card, square, about 52 px. A food added in Content gets a picture by a slot food_<its id>"},
 			{"key": "pick", "kind": "sound", "default": "click.wav", "tip": "A food put on / taken off the plate"},
 			{"key": "perfect", "kind": "sound", "default": "finished.wav", "tip": "The plate is right"},
 			{"key": "wrong", "kind": "sound", "default": "breathoff.wav", "tip": "The plate is wrong"},
@@ -180,7 +191,8 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(0, 0, 1066, 600), Color(0, 0, 0, 0.6))
+	if not draw_backdrop():
+		draw_rect(Rect2(0, 0, 1066, 600), Color(0, 0, 0, 0.6))
 	var a := 0.5 if dialog_active and not evaluated else 1.0
 	var fb: Font = Text.font_bold
 	# The plate counter: a small line under the cards.
@@ -188,7 +200,8 @@ func _draw() -> void:
 	var plate := "%s  %d / %d" % [Text.plain(Text.t("MG5_PLATE")), chosen.size(), PICK]
 	var pw := maxf(180.0, fb.get_string_size(plate, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 32)
 	var pr := Rect2(1066 / 2 - pw / 2, grid_end + 14, pw, 30)
-	Draw.panel(self, pr, Color("#f0eee9", a), 15, Color("#d1fae5"), 1)
+	if not draw_image("plate", pr, Color(1, 1, 1, a), "stretch"):
+		Draw.panel(self, pr, Color("#f0eee9", a), 15, Color("#d1fae5"), 1)
 	Draw.text_center(self, fb, pr.get_center(), plate, 14, Color("#064e3b", a))
 	for i in ITEMS.size():
 		var it := _item(i)
@@ -207,11 +220,16 @@ func _draw() -> void:
 		if sel:
 			border = Color("#065f46")
 			bw = 3
-		Draw.panel(self, r, Color("#f0eee9", a) if not on else Color("#ecfdf5", a), 12, border, bw)
-		# A simple food blob in its colour.
+		if not draw_image("card", r, Color(1, 1, 1, a), "stretch"):
+			Draw.panel(self, r, Color("#f0eee9", a) if not on else Color("#ecfdf5", a), 12, border, bw)
+		elif bw > 1:
+			# The image is the card: only the chosen / cursor / right-wrong outline over it.
+			Draw.panel(self, r, Color(0, 0, 0, 0), 12, border, bw)
+		# A simple food blob in its colour (or the food's picture).
 		var c := Vector2(r.position.x + 36, r.position.y + 40)
-		draw_circle(c, 22, Color(it.col, a))
-		draw_circle(c + Vector2(-7, -7), 7, Color(1, 1, 1, 0.35 * a))
+		if not draw_image("food_" + str(it.id), Rect2(c - Vector2(26, 26), Vector2(52, 52)), Color(1, 1, 1, a)):
+			draw_circle(c, 22, Color(it.col, a))
+			draw_circle(c + Vector2(-7, -7), 7, Color(1, 1, 1, 0.35 * a))
 		var nm := Text.plain(Text.t(it.name))
 		var ns := Draw.fit_size(fb, nm, NAME_W, 14, NAME_MIN)
 		if fb.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, ns).x <= NAME_W:

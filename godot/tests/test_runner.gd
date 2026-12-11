@@ -368,6 +368,7 @@ func _run() -> void:
 				mg_long.append("%s/%s" % [lang, pr])
 	Text.language = lang_t
 	check(mg_long.is_empty(), "every minigame text fits its card / panel / line with KeeperDyslexic in sk / en / pt %s" % str(mg_long))
+	await _minigame_images_draw()
 	# The data schemas of mg7..mg11: every value has a default, the sounds exist, the texts are found.
 	var schema_bad := []
 	for id in ["mg7", "mg8", "mg9", "mg10", "mg11"]:
@@ -3975,6 +3976,52 @@ func _do_recharge() -> void:
 	await seconds(6.2)
 	Input.action_release("move_down")
 	await frames(3)
+
+
+## mg1, mg3–mg6 with an image in every image slot (Developer mode > Minigames): each slot is
+## found, the minigame draws with them (also its evaluated / later states), then back to code art.
+func _minigame_images_draw() -> void:
+	var mgi_bad := []
+	for mgi_id in ["mg1", "mg3", "mg4", "mg5", "mg6"]:
+		var mgi_assets := {}
+		for e in MinigameData.schema(mgi_id).assets:
+			if e.kind == "image":
+				if str(e.default) != "" or str(e.get("tip", "")) == "":
+					mgi_bad.append("%s/%s: not empty by default or no tip" % [mgi_id, e.key])
+				mgi_assets[e.key] = "res://assets/images/choco.png"
+		if not mgi_assets.has("background") or mgi_assets.size() < 4:
+			mgi_bad.append("%s: too few image slots (%d)" % [mgi_id, mgi_assets.size()])
+		MinigameData.live[mgi_id] = {"assets": mgi_assets}
+		var mgi_game := MinigameData.create(mgi_id)
+		var mgi_draws := [0]
+		mgi_game.draw.connect(func(): mgi_draws[0] += 1)
+		add_child(mgi_game)
+		await frames(4)
+		for k in mgi_assets:
+			if mgi_game.image(k) == null:
+				mgi_bad.append("%s/%s: no image" % [mgi_id, k])
+		# The later states draw their slots too (prices / plate evaluated, the dialog dimming).
+		if mgi_game is PricesGame:
+			(mgi_game as PricesGame).evaluated = true
+		elif mgi_game is IronPlateGame:
+			var mgi_plate := mgi_game as IronPlateGame
+			for i in mgi_plate.ITEMS.size():
+				mgi_plate.toggle(i)
+			mgi_plate.evaluated = true
+		mgi_game.dialog_active = true
+		await frames(3)
+		mgi_game.dialog_active = false
+		await frames(60)
+		if mgi_draws[0] < 3:
+			mgi_bad.append("%s: drew %d times" % [mgi_id, mgi_draws[0]])
+		mgi_game.queue_free()
+		MinigameData.live.erase(mgi_id)
+		await frames(1)
+		var mgi_plain := MinigameData.create(mgi_id)
+		if mgi_plain.image("background") != null:
+			mgi_bad.append("%s: the slot stays set" % mgi_id)
+		mgi_plain.free()
+	check(mgi_bad.is_empty() and MinigameData.live.is_empty(), "mg1, mg3–mg6 draw an image in every image slot (and code art again without) %s" % str(mgi_bad))
 
 
 func _solve_choco(c: ChocoPuzzle) -> void:

@@ -35,6 +35,14 @@ static func data_schema() -> Dictionary:
 				]},
 		],
 		"assets": [
+			{"key": "background", "kind": "image", "default": "", "tip": "Full-screen backdrop, 1066 × 600 (cropped to fill); empty = the game dimmed behind"},
+			{"key": "row", "kind": "image", "default": "", "tip": "One product's row panel under its name and slider, wide: 832 × 92 while guessing, 832 × 128 once evaluated (stretched)"},
+			{"key": "product_p1", "kind": "image", "default": "", "tip": "Picture of product p1 (pads), square, about 84 px: shown left of its row (empty = no picture)"},
+			{"key": "product_p2", "kind": "image", "default": "", "tip": "Picture of product p2 (period panties), square, about 84 px: shown left of its row (empty = no picture)"},
+			{"key": "product_p3", "kind": "image", "default": "", "tip": "Picture of product p3 (the cup), square, about 84 px: shown left of its row (empty = no picture). A product added in Content gets a picture by a slot product_<its id>"},
+			{"key": "knob", "kind": "image", "default": "", "tip": "The guess's knob on the slider, round / square, small (about 18 px)"},
+			{"key": "price_marker", "kind": "image", "default": "", "tip": "The real price's marker on the slider once evaluated, round / square, small (about 18 px)"},
+			{"key": "impact", "kind": "image", "default": "", "tip": "The box with the product's impact once evaluated, about 160 × 104 (stretched, under its text)"},
 			{"key": "tick", "kind": "sound", "default": "click.wav", "tip": "A guess moved (by 50 € or more)"},
 		],
 		"texts": ["DIA_038", "MG4_", "PRODUCT_", "IMPACT_", "BTN_EVALUATE"],
@@ -178,14 +186,20 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(0, 0, 1066, 600), Color(0, 0, 0, 0.6))
+	if not draw_backdrop():
+		draw_rect(Rect2(0, 0, 1066, 600), Color(0, 0, 0, 0.6))
 	var a := 0.5 if dialog_active and not evaluated else 1.0
 	var fb: Font = Text.font_bold
 	for i in PRODUCTS.size():
 		var pr: Dictionary = PRODUCTS[i]
 		var r := _row_rect(i)
 		var sel := i == cursor and not evaluated
-		Draw.panel(self, r, Color("#f0eee9", a), 12, Color("#10b981") if sel else Color("#d1fae5"), 3 if sel else 1)
+		if not draw_image("row", r, Color(1, 1, 1, a), "stretch"):
+			Draw.panel(self, r, Color("#f0eee9", a), 12, Color("#10b981") if sel else Color("#d1fae5"), 3 if sel else 1)
+		elif sel:
+			Draw.panel(self, r, Color(0, 0, 0, 0), 12, Color("#10b981"), 3)
+		# Its picture (only with an image: no code art) in the margin left of the row.
+		draw_image("product_" + str(pr.id), Rect2(r.position.x - 96, r.get_center().y - 42, 84, 84), Color(1, 1, 1, a))
 		var g: int = guesses[pr.id]
 		var right := r.position.x + 20 + _slider_rect(i).size.x
 		var txt := "%d €" % g
@@ -209,16 +223,19 @@ func _draw() -> void:
 			var px: float = s.position.x + s.size.x * float(pr.price) / float(MAX)
 			var lo := minf(kx, px)
 			Draw.panel(self, Rect2(lo, s.position.y, absf(px - kx) * _reveal, s.size.y), Color("#f43f5e"), 4)
-			draw_circle(Vector2(px, s.get_center().y), 9, Color.WHITE)
-			draw_circle(Vector2(px, s.get_center().y), 7, Color("#e11d48"))
-		draw_circle(Vector2(kx, s.get_center().y), 9, Color("#059669", a))
+			if not draw_image("price_marker", Rect2(px - 9, s.get_center().y - 9, 18, 18)):
+				draw_circle(Vector2(px, s.get_center().y), 9, Color.WHITE)
+				draw_circle(Vector2(px, s.get_center().y), 7, Color("#e11d48"))
+		if not draw_image("knob", Rect2(kx - 9, s.get_center().y - 9, 18, 18), Color(1, 1, 1, a)):
+			draw_circle(Vector2(kx, s.get_center().y), 9, Color("#059669", a))
 		draw_string(Text.font, Vector2(s.position.x, s.end.y + 18), "0 €", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#10b981", a))
 		var top_txt := "%d €" % MAX
 		var mw := Text.font.get_string_size(top_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
 		draw_string(Text.font, Vector2(s.end.x - mw, s.end.y + 18), top_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#10b981", a))
 		if evaluated:
 			var box := Rect2(r.end.x - 20 - 160 * _reveal, r.position.y + 12, 160 * _reveal, r.size.y - 24)
-			Draw.panel(self, box, Color("#ecfdf5"), 8, Color("#d1fae5"), 1)
+			if not draw_image("impact", box, Color.WHITE, "stretch"):
+				Draw.panel(self, box, Color("#ecfdf5"), 8, Color("#d1fae5"), 1)
 			if _reveal > 0.8:
 				var lines := Text.plain(Text.t(pr.impact)).split("\n")
 				for li in lines.size():
