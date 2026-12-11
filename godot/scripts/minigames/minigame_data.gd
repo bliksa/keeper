@@ -71,19 +71,22 @@ static func create(id: String) -> Minigame:
 	return null
 
 
+const SCRIPTS := {
+	"mg1": "breathing_game", "mg2": "choco_puzzle", "mg3": "pipes_game", "mg4": "prices_game",
+	"mg5": "iron_plate_game", "mg6": "rhythm_game", "mg7": "signals_game", "mg8": "memory_game",
+	"mg9": "catch_game", "mg10": "pairs_game", "mg11": "fertility_wheel",
+}
+
+
+## The minigame's own `static func data_schema()` ({} if it has none).
 static func _raw_schema(id: String) -> Dictionary:
-	match id:
-		"mg1": return BreathingGame.data_schema()
-		"mg2": return ChocoPuzzle.data_schema()
-		"mg3": return PipesGame.data_schema()
-		"mg4": return PricesGame.data_schema()
-		"mg5": return IronPlateGame.data_schema()
-		"mg6": return RhythmGame.data_schema()
-		"mg7": return SignalsGame.data_schema()
-		"mg8": return MemoryGame.data_schema()
-		"mg9": return CatchGame.data_schema()
-		"mg10": return PairsGame.data_schema()
-		"mg11": return FertilityWheel.data_schema()
+	if not SCRIPTS.has(id):
+		return {}
+	var sc: Script = load("res://scripts/minigames/%s.gd" % SCRIPTS[id])
+	for m in sc.get_script_method_list():
+		if m.name == "data_schema":
+			var d: Variant = sc.call("data_schema")
+			return d if d is Dictionary else {}
 	return {}
 
 
