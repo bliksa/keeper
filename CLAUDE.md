@@ -186,7 +186,7 @@ Minigames read these as instance vars (`var GOAL: int = MinigameData.int_of(ID, 
 where it goes and its shape). The base `Minigame` has `image(key)`, `draw_image(key, rect, modulate, fit)`
 (false when empty → draw the code art; fit contain / cover / stretch) and `draw_backdrop()` (the full-screen
 `background` slot, instead of the dim). Text, cursors and outlines stay drawn over images. Every minigame has
-`background` plus its own (boards, cards, tiles, items per id like `food_<id>` / `product_<id>`, pipe shapes,
+`background` plus its own (boards, cards, tiles, items per id like `food_<id>` / `product_<id>` / mg8's `thing_<KEY>` (a picture per memory card, `ROOM_01` …), pipe shapes,
 the wheel's face / pointer / hub …); the tests put an image in every slot and draw each minigame.
 
 Developer mode > **Minigames** (`scripts/dev/minigame_editor.gd`, `MinigameEditor`): the list, a live playable

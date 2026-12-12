@@ -42,11 +42,34 @@ static func data_schema() -> Dictionary:
 			{"key": "option", "kind": "image", "default": "", "tip": "A word tile to pick, about 230 × 70 (stretched; the word, the cursor and the tick drawn over it)"},
 			{"key": "option_marked", "kind": "image", "default": "", "tip": "A word tile once marked, about 230 × 70 (stretched); empty = the option image (or the code tile)"},
 			{"key": "result", "kind": "image", "default": "", "tip": "The round's result card, 400 × 120 (10:3, stretched; the text and score drawn over it)"},
+		] + _thing_slots() + [
 			{"key": "mark", "kind": "sound", "default": "click.wav", "tip": "A word marked / unmarked"},
 			{"key": "solved", "kind": "sound", "default": "finished.wav", "tip": "The last round is over"},
 		],
 		"texts": ["MG8_", "SCENE_", "ROOM_", "BAG_", "MARKET_", "BTN_I_REMEMBER", "BTN_DONE"],
 	}
+
+## One picture slot per thing of the default scenes (`thing_ROOM_01` …): the thing's picture on its card,
+## in place of the coloured dot, while looking and in the word list.
+static func _thing_slots() -> Array:
+	var out: Array = []
+	for pre in ["ROOM", "BAG", "MARKET"]:
+		for i in 20:
+			var k := "%s_%02d" % [pre, i + 1]
+			out.append({"key": "thing_" + k, "kind": "image", "default": "",
+				"tip": "Card %s (“%s”): its picture, square, about 64 px, at the card's left in place of the dot (the word stays beside it)" % [k, Text.plain(Text.t(k))]})
+	return out
+
+
+## The left part of a card that its picture / dot takes, and the picture's rect.
+const THING_PAD := 6.0
+const THING_MAX := 56.0
+
+
+static func thing_rect(r: Rect2) -> Rect2:
+	var s := minf(r.size.y - 2 * THING_PAD, THING_MAX)
+	return Rect2(r.position.x + THING_PAD, r.get_center().y - s / 2, s, s)
+
 
 var round_i := 0
 var phase := "show" # show | pick | result
@@ -181,6 +204,8 @@ func _grid_rect(i: int, n: int) -> Rect2:
 ## takes 52 px of it).
 const LABEL_MIN := 9
 const NARROW_W := (946.0 - 4 * 10) / 5 - 52
+## The narrowest word beside a picture (5 columns, 4 rows: the picture is THING_MAX); two lines there.
+const NARROW_PIC_W := (946.0 - 4 * 10) / 5 - THING_PAD - THING_MAX - 24
 
 
 ## Texts that don't fit their place in the current language ([] = all fit; the tests).
@@ -192,6 +217,7 @@ static func fit_problems() -> Array:
 		for i in MinigameData.int_of(ID, "per_scene"):
 			var k := "%s_%02d" % [sc.prefix, i + 1]
 			out.append(Draw.fit_problem(k, Text.font_bold, Text.plain(Text.t(k)), NARROW_W, LABEL_MIN))
+			out.append(Draw.fit_problem(k + " (beside its picture)", Text.font_bold, Text.plain(Text.t(k)), NARROW_PIC_W, LABEL_MIN, 2))
 	out.append(Draw.fit_problem("MG8_RESULT", Text.font_bold, Text.plain(Text.t("MG8_RESULT")), 400 - 32, 16))
 	return out.filter(func(x): return x != "")
 
@@ -200,6 +226,20 @@ static func fit_problems() -> Array:
 func _label(font: Font, x: float, cy: float, width: float, s: String, col: Color) -> void:
 	var size := Draw.fit_size(font, s, width, 13, LABEL_MIN)
 	draw_string(font, Vector2(x, cy + size * 0.38), s, HORIZONTAL_ALIGNMENT_LEFT, width, size, col)
+
+
+## A word beside a card's picture: one line if it fits at 11 px or more, else up to two lines.
+func _label_beside(font: Font, x: float, cy: float, width: float, s: String, col: Color) -> void:
+	var size := Draw.fit_size(font, s, width, 13, LABEL_MIN)
+	if size >= 11 or not " " in s:
+		draw_string(font, Vector2(x, cy + size * 0.38), s, HORIZONTAL_ALIGNMENT_LEFT, width, size, col)
+		return
+	size = 13
+	while size > LABEL_MIN and Draw.line_count(font, s, width, size) > 2:
+		size -= 1
+	var lines := Draw.line_count(font, s, width, size)
+	var lh := font.get_height(size)
+	draw_multiline_string(font, Vector2(x, cy - lh * lines / 2.0 + font.get_ascent(size)), s, HORIZONTAL_ALIGNMENT_LEFT, width, size, 2, col)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -272,8 +312,12 @@ func _draw() -> void:
 					Draw.panel(self, r, Color(0, 0, 0, 0), 10, Color(sc.col), 2)
 				else:
 					Draw.panel(self, r, Color("#f0eee9", a * (0.85 if pic else 1.0)), 10, Color(sc.col), 2)
-				draw_circle(Vector2(r.position.x + 22, r.get_center().y), 12, Color(sc.col, a))
-				_label(fb, r.position.x + 42, r.get_center().y, r.size.x - 52, Text.plain(Text.t(shown[i])), Color("#064e3b", a))
+				var tr := thing_rect(r)
+				if draw_image("thing_" + str(shown[i]), tr, Color(1, 1, 1, a)):
+					_label_beside(fb, tr.end.x + 8, r.get_center().y, r.end.x - tr.end.x - 16, Text.plain(Text.t(shown[i])), Color("#064e3b", a))
+				else:
+					draw_circle(Vector2(r.position.x + 22, r.get_center().y), 12, Color(sc.col, a))
+					_label(fb, r.position.x + 42, r.get_center().y, r.size.x - 52, Text.plain(Text.t(shown[i])), Color("#064e3b", a))
 			var bar := Rect2(60, gb + 40, 946, 8)
 			Draw.panel(self, bar, Color("#d1fae5", a), 4)
 			Draw.panel(self, Rect2(bar.position, Vector2(bar.size.x * clampf(show_left / maxf(0.01, SHOW_BASE + shown.size() * SHOW_PER_ITEM), 0, 1), 8)), Color("#10b981", a), 4)
@@ -288,9 +332,18 @@ func _draw() -> void:
 						Draw.panel(self, r, Color(0, 0, 0, 0), 10, border, 3)
 				else:
 					Draw.panel(self, r, Color("#ecfdf5", a) if on else Color("#f0eee9", a), 10, border, 3 if (sel or on) else 1)
-				if on:
-					Draw.text_center(self, fb, Vector2(r.position.x + 20, r.get_center().y + 6), "✓", 16, Color("#059669", a))
-				_label(fb, r.position.x + 36, r.get_center().y, r.size.x - 46, Text.plain(Text.t(options[i])), Color("#064e3b", a))
+				var tr := thing_rect(r)
+				if draw_image("thing_" + str(options[i]), tr, Color(1, 1, 1, a)):
+					if on:
+						# The tick on a small badge over the picture's corner.
+						var bc := tr.position + Vector2(tr.size.x - 4, 6)
+						draw_circle(bc, 10, Color("#ecfdf5", a))
+						Draw.text_center(self, fb, bc + Vector2(0, 5), "✓", 14, Color("#059669", a))
+					_label_beside(fb, tr.end.x + 8, r.get_center().y, r.end.x - tr.end.x - 16, Text.plain(Text.t(options[i])), Color("#064e3b", a))
+				else:
+					if on:
+						Draw.text_center(self, fb, Vector2(r.position.x + 20, r.get_center().y + 6), "✓", 16, Color("#059669", a))
+					_label(fb, r.position.x + 36, r.get_center().y, r.size.x - 46, Text.plain(Text.t(options[i])), Color("#064e3b", a))
 		"result":
 			var r := Rect2(1066 / 2 - 200, 144, 400, 120)
 			if not draw_image("result", r, Color(1, 1, 1, a), "stretch"):

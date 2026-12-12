@@ -4009,6 +4009,11 @@ func _minigame_image_slots() -> void:
 			sg.current = sg.order.size()
 		elif mis_g is MemoryGame:
 			var mg: MemoryGame = mis_g
+			for sc in MinigameData.content(mis_id, "scenes"):
+				for i in MinigameData.int_of(mis_id, "per_scene"):
+					var mgk := "thing_%s_%02d" % [sc.prefix, i + 1]
+					if not mis_assets.has(mgk):
+						mis_bad.append("mg8: no picture slot " + mgk)
 			mg.skip_show()
 			mg.mark(mg.options[0])
 			await frames(2)
