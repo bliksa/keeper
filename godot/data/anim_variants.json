@@ -1,6 +1,21 @@
 {
  "_comment": "Character animation variants. anims.<animation>.<variant> = frame paths (the built-in 'original' variant is not listed). in_game.<animation> = variant the game uses. settings = scale / anim_fps / run_rate. Written by the animation lab's 'Save to repo' and by tools/add_anim_variant.py.",
  "anims": {
+  "dead": {
+   "edit": [
+    "res://assets/anim_test/dead/edit/01-smrt.png"
+   ]
+  },
+  "doublejump": {
+   "edit": [
+    "res://assets/anim_test/doublejump/edit/01-skok do strany.png"
+   ]
+  },
+  "fall": {
+   "edit": [
+    "res://assets/anim_test/fall/edit/01-skok.png"
+   ]
+  },
   "iron": {
    "drawn nut": [
     "res://assets/anim_test/iron/drawn-nut/matica1.png",
@@ -11,6 +26,24 @@
     "res://assets/anim_test/iron/drawn-nut/matica6.png",
     "res://assets/anim_test/iron/drawn-nut/matica7.png",
     "res://assets/anim_test/iron/drawn-nut/matica8.png"
+   ]
+  },
+  "jump": {
+   "edit": [
+    "res://assets/anim_test/jump/edit/01-skok hore.png"
+   ]
+  },
+  "lookdown": {
+   "edit": [
+    "res://assets/anim_test/lookdown/edit/01-pohlad dole.png"
+   ]
+  },
+  "pain": {
+   "edit": [
+    "res://assets/anim_test/pain/edit/01-1.png",
+    "res://assets/anim_test/pain/edit/02-2.png",
+    "res://assets/anim_test/pain/edit/03-3.png",
+    "res://assets/anim_test/pain/edit/04-4.png"
    ]
   },
   "run": {
@@ -24,11 +57,47 @@
     "res://assets/anim_test/run/original-edit/07-7.png",
     "res://assets/anim_test/run/original-edit/08-8.png"
    ]
+  },
+  "sidejump": {
+   "v1": [
+    "res://assets/anim_test/sidejump/v1/01-skok do strany 2.png"
+   ]
+  },
+  "sit": {
+   "edit": [
+    "res://assets/anim_test/sit/edit/01-1.png",
+    "res://assets/anim_test/sit/edit/02-2.png",
+    "res://assets/anim_test/sit/edit/03-3.png",
+    "res://assets/anim_test/sit/edit/04-4.png",
+    "res://assets/anim_test/sit/edit/05-5.png",
+    "res://assets/anim_test/sit/edit/06-6.png"
+   ]
+  },
+  "walk": {
+   "edit": [
+    "res://assets/anim_test/walk/edit/01-1.png",
+    "res://assets/anim_test/walk/edit/02-2.png",
+    "res://assets/anim_test/walk/edit/03-3.png",
+    "res://assets/anim_test/walk/edit/04-4.png",
+    "res://assets/anim_test/walk/edit/05-5.png",
+    "res://assets/anim_test/walk/edit/06-6.png",
+    "res://assets/anim_test/walk/edit/07-7.png",
+    "res://assets/anim_test/walk/edit/08-8.png"
+   ]
   }
  },
  "in_game": {
+  "dead": "edit",
+  "doublejump": "edit",
+  "fall": "edit",
   "iron": "drawn nut",
-  "run": "original edit"
+  "jump": "edit",
+  "lookdown": "edit",
+  "pain": "edit",
+  "run": "original edit",
+  "sidejump": "v1",
+  "sit": "edit",
+  "walk": "edit"
  },
  "settings": {
   "anim_fps": 12.0,
