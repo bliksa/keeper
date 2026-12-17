@@ -289,10 +289,17 @@ func _build_left() -> void:
 	add_child(box)
 	var cats := HBoxContainer.new()
 	cats.add_theme_constant_override("separation", 3)
-	for c in [["kyra", "Kyra"], ["collectibles", "Items"], ["enemies", "Enemies"], ["npcs", "NPCs"]]:
-		var b := UiKit.dev_button(c[1], Vector2((LIST_W - 28 - 9) / 4, 28), 11, Color("#1e293b"), Color("#cbd5e1"))
-		b.tooltip_text = {"kyra": "Kyra's animations", "collectibles": "Collectibles: iron, water drops, light seeds",
-			"enemies": "Enemies: cramps, the boss, birds, notifications…", "npcs": "NPCs: Estra and the dialog portraits"}[c[0]]
+	for c in [["kyra", "Kyra"], ["collectibles", "Items"], ["enemies", "Enemies"], ["npcs", "NPCs"], ["runner", "Run"]]:
+		var b := UiKit.dev_button(c[1], Vector2((LIST_W - 28 - 12) / 5, 28), 10, Color("#1e293b"), Color("#cbd5e1"))
+		# Five tabs in the list's width: thin side padding.
+		for st in ["normal", "hover", "pressed", "focus"]:
+			var sb: Variant = b.get_theme_stylebox(st)
+			if sb is StyleBoxFlat:
+				(sb as StyleBoxFlat).content_margin_left = 2
+				(sb as StyleBoxFlat).content_margin_right = 2
+		b.tooltip_text = {"kyra": "Kyra's animations", "collectibles": "Collectibles: iron, hearts, bells, jokers, light seeds",
+			"enemies": "Enemies: cramps, the boss, notifications…", "npcs": "NPCs: Estra and the dialog portraits",
+			"runner": "Forest run (level 2): Kyra from behind, trees, roots, branches, the sky and the ground, drops, sun pieces, flying notifications, vines"}[c[0]]
 		b.pressed.connect(select_category.bind(c[0]))
 		cats.add_child(b)
 		_cat_btns[c[0]] = b

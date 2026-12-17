@@ -16,6 +16,7 @@ const CATEGORIES := {
 	"collectibles": "Collectibles",
 	"enemies": "Enemies",
 	"npcs": "NPCs",
+	"runner": "Forest run",
 }
 
 ## id -> {cat, label, size (on-screen height in px at scale 1), fps, frames (original
@@ -23,11 +24,11 @@ const CATEGORIES := {
 const DEFS := {
 	"iron": {"cat": "collectibles", "label": "Iron nut", "size": 28.0, "fps": 8.0, "frames": [],
 		"where": "Cave + boss arena (O in the level)"},
-	"drop": {"cat": "collectibles", "label": "Water drop", "size": 26.0, "fps": 8.0, "frames": [],
+	"drop": {"cat": "runner", "label": "Water drop", "size": 26.0, "fps": 8.0, "frames": [],
 		"where": "Forest run + meadow"},
 	"seed": {"cat": "collectibles", "label": "Light seed", "size": 30.0, "fps": 8.0, "frames": [],
 		"where": "Meadow (old level 2)"},
-	"sun_piece": {"cat": "collectibles", "label": "Sun piece", "size": 40.0, "fps": 8.0, "frames": [],
+	"sun_piece": {"cat": "runner", "label": "Sun piece", "size": 40.0, "fps": 8.0, "frames": [],
 		"where": "Forest run (12 fill the sun)"},
 	"heart": {"cat": "collectibles", "label": "Heart", "size": 28.0, "fps": 8.0, "frames": [],
 		"where": "Jackpot climb ($ in the level: fills the heart meter)"},
@@ -41,9 +42,9 @@ const DEFS := {
 		"where": "Cave (^ in the level)"},
 	"boss": {"cat": "enemies", "label": "Big Cramp (boss)", "size": 170.0, "fps": 10.0, "frames": [],
 		"where": "Boss arena"},
-	"bird": {"cat": "enemies", "label": "Flying notification", "size": 60.0, "fps": 10.0, "frames": [],
+	"bird": {"cat": "runner", "label": "Flying notification", "size": 60.0, "fps": 10.0, "frames": [],
 		"where": "Forest run (grabs her mid-jump)"},
-	"vine": {"cat": "enemies", "label": "Side trap (vine)", "size": 50.0, "fps": 8.0, "frames": [],
+	"vine": {"cat": "runner", "label": "Side trap (vine)", "size": 50.0, "fps": 8.0, "frames": [],
 		"where": "Forest run (lashes in from the side)"},
 	"distraction": {"cat": "enemies", "label": "Notification", "size": 40.0, "fps": 8.0, "frames": [],
 		"where": "Summit + meadow (N in the level)"},
@@ -51,6 +52,24 @@ const DEFS := {
 		"where": "Summit (^ in the level)"},
 	"shadow": {"cat": "enemies", "label": "Shadow", "size": 46.0, "fps": 10.0, "frames": [],
 		"where": "Meadow (old level 2)"},
+	"kyra_back_run": {"cat": "runner", "label": "Kyra from behind – running", "size": 143.0, "fps": 10.0, "frames": [],
+		"where": "Forest run: Kyra running away from us (feet at the bottom edge of the frame)"},
+	"kyra_back_jump": {"cat": "runner", "label": "Kyra from behind – jump", "size": 143.0, "fps": 8.0, "frames": [],
+		"where": "Forest run: in the air (empty = the running frames)"},
+	"kyra_back_stand": {"cat": "runner", "label": "Kyra from behind – standing", "size": 143.0, "fps": 6.0, "frames": [],
+		"where": "Forest run: standing (the start, after a hit, the end; empty = the running frames)"},
+	"kyra_back_carried": {"cat": "runner", "label": "Kyra from behind – carried", "size": 143.0, "fps": 8.0, "frames": [],
+		"where": "Forest run: a flying notification carries her, arms up (empty = the jump)"},
+	"tree": {"cat": "runner", "label": "Tree", "size": 220.0, "fps": 4.0, "frames": [],
+		"where": "Forest run: the trees beside the path (trunk at the bottom centre; every other one mirrored)"},
+	"root": {"cat": "runner", "label": "Root (jump over)", "size": 50.0, "fps": 6.0, "frames": [],
+		"where": "Forest run (R): lies across one path, wide (as wide as the path; one per path)"},
+	"branch": {"cat": "runner", "label": "Branch (switch path / double jump)", "size": 110.0, "fps": 6.0, "frames": [],
+		"where": "Forest run (H): a high branch over one path (as wide as the path)"},
+	"runner_sky": {"cat": "runner", "label": "Sky", "size": 160.0, "fps": 4.0, "frames": [],
+		"where": "Forest run: the sky above the horizon, 1066 × 240 (cropped to fill, bottom kept)"},
+	"runner_ground": {"cat": "runner", "label": "Ground", "size": 160.0, "fps": 4.0, "frames": [],
+		"where": "Forest run: the ground below the horizon, behind the path, 1066 × 360 (cropped to fill)"},
 	"estra": {"cat": "npcs", "label": "Estra (ghost)", "size": 120.0, "fps": 6.67,
 		"frames": ["duch1", "duch2", "duch3", "duch4", "duch5", "duch6"], "where": "Forest intro"},
 	"portrait_estra": {"cat": "npcs", "label": "Estra – dialog portrait", "size": 118.0, "fps": 6.0,
@@ -97,6 +116,10 @@ static func ids_in(cat: String) -> Array:
 			out.append(id)
 	if cat == "npcs":
 		out.append_array(extra.keys())
+	if cat == "runner":
+		# Kyra from behind first.
+		var kyra := out.filter(func(id): return str(id).begins_with("kyra_back"))
+		out = kyra + out.filter(func(id): return not str(id).begins_with("kyra_back"))
 	return out
 
 
@@ -536,6 +559,27 @@ static func draw_placeholder(ci: CanvasItem, id: String, c: Vector2, t: float) -
 			draw_thorn(ci, c + Vector2(0, 15))
 		"shadow":
 			draw_shadow(ci, c + Vector2(0, sin(t / 120.0) * 4), t, 1.0, 0.0)
+		"kyra_back_run", "kyra_back_jump", "kyra_back_stand", "kyra_back_carried":
+			var k: float = def(id).size / ForestRunner.KYRA_BACK_H
+			var run := 0.0 if id == "kyra_back_stand" else sin(t / 1000.0 * 16.0)
+			var air := id == "kyra_back_jump" or id == "kyra_back_carried"
+			# Feet at the bottom of the sprite's box (as its frames are drawn).
+			var feet := c + Vector2(0, def(id).size / 2)
+			ci.draw_set_transform(feet, 0, Vector2.ONE)
+			ForestRunner.draw_kyra_back(ci, k, 0.0 if air else run, air, id == "kyra_back_carried", sin(t / 1000.0 * 8.0))
+			ci.draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+			if id == "kyra_back_carried":
+				draw_bird(ci, feet + Vector2(0, -165 * k), 40 * k, sin(t / 1000.0 * 16) * 0.8)
+		"tree":
+			ForestRunner.draw_tree_art(ci, c + Vector2(0, def(id).size / 2), 24.0, 8.5, 1.5, 0.4)
+		"root":
+			ForestRunner.draw_root_art(ci, c + Vector2(-70, 20), c + Vector2(70, 20), 70.0, 1.0, 1)
+		"branch":
+			ForestRunner.draw_branch_art(ci, c + Vector2(0, def(id).size / 2), 90.0)
+		"runner_sky":
+			ForestRunner.draw_sky(ci, Rect2(c - Vector2(240, 80), Vector2(480, 160)))
+		"runner_ground":
+			ci.draw_rect(Rect2(c - Vector2(240, 80), Vector2(480, 160)), ForestRunner.GROUND)
 		"portrait_iskra":
 			var tex := iskra_texture()
 			ci.draw_texture_rect(tex, Rect2(c - Vector2(59, 59), Vector2(118, 118)), false)

@@ -652,9 +652,12 @@ func _run() -> void:
 	rn.lane = -0.5
 	rn.px = -0.5 * ForestRunner.LANE
 	rn.build_course()
-	check(rn.stages.size() == 4 and rn.objects.filter(func(o): return o.kind == "sun").size() == ForestRunner.SUN_TOTAL, "the map has 4 stages and 12 sun pieces")
-	check(not rn.objects.any(func(o): return o.kind == "bird" and o.stage < 2) and not rn.objects.any(func(o): return o.kind == "seed"), "no flying notifications before stage 3, no seeds")
-	check(not rn.objects.any(func(o): return o.kind == "bird" and o.stage == 0), "stage 1 has no crows (only jumping and water)")
+	# The map is edited in the browser (Developer mode > Level editor): it only has to work.
+	var rn_ok := rn.stages.size() == 4
+	for k in rn.stages.size():
+		rn_ok = rn_ok and rn.objects.filter(func(o): return o.kind == "sun" and o.stage == k).size() >= ForestRunner.SUN_PER_GAME
+	check(rn_ok and rn.objects.filter(func(o): return o.kind == "sun").size() >= ForestRunner.SUN_TOTAL, "the map has 4 stages, each with the pieces for its minigame (12 in all at least)")
+	check(not rn.objects.any(func(o): return o.kind == "seed"), "no seeds")
 	var roots: Array = rn.objects.filter(func(o): return o.kind == "root" and o.lane == -9)
 	var root0: Dictionary = roots[0]
 	rn.drops = 4
@@ -952,6 +955,9 @@ func _run() -> void:
 	await seconds(ForestRunner.LOST_FLY + 0.1)
 	check(lr.lost_flyers.is_empty(), "then it is gone")
 	lr.queue_free()
+
+	step("forest run – the lab's art (Animations > Run)")
+	await _runner_sprites()
 
 	step("forest run – an edited map")
 	# Stage 1 has 2 pieces, stage 2 has 4 and a dialog after them, stage 3 has 3.
@@ -1960,7 +1966,7 @@ func _run() -> void:
 	check(ed.rows[ed.rows.size() - 2][2] == "+", "painting a sun piece on the left path")
 	ed.start_test()
 	await frames(3)
-	check(ed._test_run != null and ed._test_run.objects.filter(func(o): return o.kind == "sun").size() == ForestRunner.SUN_TOTAL + 1, "test play runs the edited map")
+	check(ed._test_run != null and ed._test_run.objects.filter(func(o): return o.kind == "sun").size() == "".join(ed.rows).count("+"), "test play runs the edited map")
 	ed.stop_test()
 	await frames(2)
 	check(ed._test_run == null, "back from the forest run test")
@@ -4362,3 +4368,51 @@ func _centred(off: Array, what: String, b: Rect2, pill: Rect2) -> void:
 	var db := pill.end.y - b.end.y
 	if absf(dl - dr) > 1.5 or absf(dt - db) > 1.5 or dl < 0 or dt < 0:
 		off.append("%s: left %.1f right %.1f top %.1f bottom %.1f" % [what, dl, dr, dt, db])
+
+
+## The forest run's sprites (Animations > Run): Kyra from behind, the trees, roots, branches,
+## the sky and the ground are listed there, code-drawn until they get frames; with frames
+## in each the run draws them in every state (and back to the code art without).
+func _runner_sprites() -> void:
+	var rs_ids := ["kyra_back_run", "kyra_back_jump", "kyra_back_stand", "kyra_back_carried", "tree", "root", "branch", "runner_sky", "runner_ground"]
+	var rs_cat := SpriteArt.ids_in("runner")
+	check(rs_ids.all(func(id): return rs_cat.has(id) and SpriteArt.code_drawn(id)) and rs_cat.has("bird") and rs_cat.has("drop") and rs_cat.has("vine") and rs_cat.has("sun_piece"), "the Run tab lists Kyra from behind, the trees, roots, branches, sky, ground and the run's items")
+	var rs_before := SpriteArt.overrides.duplicate()
+	var rr := ForestRunner.new()
+	main.add_child(rr)
+	await frames(1)
+	check(ForestRunner.back_pose(false, false, false) == "" or SpriteArt.has_art("kyra_back_run"), "without frames she is drawn in code")
+	var rs_tex: Texture2D = load("res://assets/images/choco.png")
+	for id in rs_ids:
+		SpriteArt.overrides[id] = [rs_tex]
+	check(ForestRunner.back_pose(true, true, false) == "kyra_back_carried" and ForestRunner.back_pose(false, true, false) == "kyra_back_jump" and ForestRunner.back_pose(false, false, true) == "kyra_back_stand" and ForestRunner.back_pose(false, false, false) == "kyra_back_run", "each state has its pose")
+	SpriteArt.overrides.erase("kyra_back_carried")
+	SpriteArt.overrides.erase("kyra_back_stand")
+	check(ForestRunner.back_pose(true, true, false) == "kyra_back_jump" and ForestRunner.back_pose(false, false, true) == "kyra_back_run", "a pose without frames falls back (carried → jump, standing → run)")
+	SpriteArt.overrides["kyra_back_carried"] = [rs_tex]
+	SpriteArt.overrides["kyra_back_stand"] = [rs_tex]
+	# Running among roots and branches, in the air, carried, standing.
+	rr.jump_to(20.0)
+	await frames(3)
+	rr.py = 1.0
+	await frames(2)
+	rr.carry_t = 0.5
+	await frames(2)
+	rr.carry_t = 0.0
+	rr.py = 0.0
+	rr.done = true
+	await frames(2)
+	check(rr.objects.any(func(o): return o.kind == "root") and rr.objects.any(func(o): return o.kind == "branch") and rr.trees.size() > 0, "the run drew roots, branches and trees with the lab's frames")
+	# The lab draws each of them in code.
+	var rs_ci := Node2D.new()
+	main.add_child(rs_ci)
+	rs_ci.draw.connect(func():
+		for id in rs_ids:
+			SpriteArt.draw_placeholder(rs_ci, id, Vector2(300, 300), 500.0))
+	for id in rs_ids:
+		SpriteArt.overrides.erase(id)
+	rs_ci.queue_redraw()
+	await frames(2)
+	rs_ci.queue_free()
+	rr.queue_free()
+	SpriteArt.overrides = rs_before

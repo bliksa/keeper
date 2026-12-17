@@ -1067,16 +1067,75 @@ func project(x: float, y: float, z: float) -> Vector3:
 
 
 func _fog(c: Color, z: float) -> Color:
-	var k := clampf((z - dist) / VIEW, 0, 1)
-	return c.lerp(Color("#cfe7df"), k * 0.85)
+	return fog_col(c, _fog_k(z))
+
+
+## How far into the haze a thing at `z` is (0 near … 1 at the view's end).
+func _fog_k(z: float) -> float:
+	return clampf((z - dist) / VIEW, 0, 1)
+
+
+const HAZE := Color("#cfe7df")
+const GROUND := Color("#4f8a4f")
+
+
+static func fog_col(c: Color, fog_k: float) -> Color:
+	return c.lerp(HAZE, fog_k * 0.85)
+
+
+## The code-drawn sky in `r` (its bottom = the horizon): a soft gradient and the sun's glow.
+static func draw_sky(ci: CanvasItem, r: Rect2) -> void:
+	for b in 8:
+		ci.draw_rect(Rect2(r.position.x, r.position.y + r.size.y * b / 8.0, r.size.x, r.size.y / 8.0 + 1), Color("#a8d8cf").lerp(Color("#e8efd0"), b / 8.0))
+	Draw.radial_glow(ci, Vector2(r.get_center().x, r.end.y - 30 * r.size.y / HORIZON), 160 * r.size.y / HORIZON, Color(1, 0.96, 0.75, 0.5), Color(1, 1, 0.9, 0.9))
+
+
+## The lab's image of `id` (Animations > Forest run) covering `r` (cropped to fill, its
+## bottom kept: the horizon); false = none.
+func _draw_backdrop(id: String, r: Rect2) -> bool:
+	var t := SpriteArt.texture(id, time * 1000.0)
+	if t == null or t.get_width() == 0 or t.get_height() == 0:
+		return false
+	var k := maxf(r.size.x / t.get_width(), r.size.y / t.get_height())
+	var src := Rect2(Vector2.ZERO, r.size / k)
+	src.position = Vector2((t.get_width() - src.size.x) / 2, t.get_height() - src.size.y if id == "runner_sky" else 0.0)
+	draw_texture_rect_region(t, r, src)
+	return true
+
+
+## The lab's frames of `id` standing on `feet`, `h` px tall (times its scale), tilted by
+## `lean` and scaled by `sc` around the feet; false = none (draw the code art).
+func _sprite_on_feet(id: String, feet: Vector2, h: float, mod := Color.WHITE, flip := false, time_ms := -1.0, lean := 0.0, sc := Vector2.ONE) -> bool:
+	var t := SpriteArt.texture(id, time * 1000.0 if time_ms < 0 else time_ms)
+	if t == null or t.get_height() == 0:
+		return false
+	h *= SpriteArt.scale_of(id)
+	var w := t.get_width() * h / t.get_height()
+	var src := Rect2(0, 0, t.get_width(), t.get_height())
+	if flip:
+		src = Rect2(t.get_width(), 0, -t.get_width(), t.get_height())
+	draw_set_transform(feet, lean, sc)
+	draw_texture_rect_region(t, Rect2(-w / 2, -h, w, h), src, mod)
+	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+	return true
+
+
+## The lab's frames of `id` standing on `bottom`, `w` px wide (times its scale; the
+## height follows the image), for things lying across a path; false = none.
+func _sprite_by_width(id: String, bottom: Vector2, w: float, mod := Color.WHITE, time_ms := -1.0) -> bool:
+	var t := SpriteArt.texture(id, time * 1000.0 if time_ms < 0 else time_ms)
+	if t == null or t.get_width() == 0:
+		return false
+	return _sprite_on_feet(id, bottom, w * t.get_height() / t.get_width(), mod, false, time_ms)
 
 
 func _draw() -> void:
 	# Sky and ground.
-	for b in 8:
-		draw_rect(Rect2(0, HORIZON * b / 8.0, W, HORIZON / 8.0 + 1), Color("#a8d8cf").lerp(Color("#e8efd0"), b / 8.0))
-	Draw.radial_glow(self, Vector2(W * 0.5, HORIZON - 30), 160, Color(1, 0.96, 0.75, 0.5), Color(1, 1, 0.9, 0.9))
-	draw_rect(Rect2(0, HORIZON, W, H - HORIZON), Color("#4f8a4f"))
+	# The lab's images (Animations > Forest run) or the code art.
+	if not _draw_backdrop("runner_sky", Rect2(0, 0, W, HORIZON)):
+		draw_sky(self, Rect2(0, 0, W, HORIZON))
+	if not _draw_backdrop("runner_ground", Rect2(0, HORIZON, W, H - HORIZON)):
+		draw_rect(Rect2(0, HORIZON, W, H - HORIZON), GROUND)
 	# The path: a trapezoid to the horizon with moving stripes.
 	var near_l := project(-LANE * 2.4, 0, dist + 0.4 - CAM_BACK + 0.31)
 	var near_r := project(LANE * 2.4, 0, dist + 0.4 - CAM_BACK + 0.31)
@@ -1151,30 +1210,38 @@ func _draw() -> void:
 		_draw_grain()
 
 
-## A conifer (placeholder art): a short trunk and three or four stacked tiers,
-## narrower towards the top, the far ones fading into the haze.
+## A conifer: the lab's frames (Animations > Forest run > Tree, flipped for every other
+## tree) or the code art.
 func _draw_tree(t: Dictionary) -> void:
 	var base := project(t.x, 0, t.z)
 	if base.z <= 0:
 		return
-	var h: float = t.h
-	var r: float = t.r
-	var trunk_top := project(t.x, h * 0.18, t.z)
-	draw_line(Vector2(base.x, base.y), Vector2(trunk_top.x, trunk_top.y), _fog(Color("#4a2f1c"), t.z), maxf(1, 0.28 * base.z))
-	var dark := _fog(Color("#1f4d33").lerp(Color("#2e6a3f"), t.tone), t.z)
+	var fog_k := _fog_k(t.z)
+	if _sprite_on_feet("tree", Vector2(base.x, base.y), t.h * base.z, _fog(Color.WHITE, t.z), t.tone > 0.5, time * 1000.0 + t.z * 53.0):
+		return
+	draw_tree_art(self, Vector2(base.x, base.y), base.z, t.h, t.r, t.tone, fog_k)
+
+
+## The placeholder conifer standing on `base`, `s` px per metre (`h` m tall, `r` m wide):
+## a short trunk and three or four stacked tiers, narrower towards the top, faded into
+## the haze by `fog_k`.
+static func draw_tree_art(ci: CanvasItem, base: Vector2, s: float, h: float, r: float, tone: float, fog_k := 0.0) -> void:
+	var at := func(x: float, y: float) -> Vector2: return base + Vector2(x * s, -y * s)
+	ci.draw_line(base, at.call(0.0, h * 0.18), fog_col(Color("#4a2f1c"), fog_k), maxf(1, 0.28 * s))
+	var dark := fog_col(Color("#1f4d33").lerp(Color("#2e6a3f"), tone), fog_k)
 	var tiers: int = 4 if h > 7.0 else 3
 	for k in tiers:
 		var f := float(k) / tiers
 		var y0 := h * (0.14 + 0.62 * f)
 		var y1 := h * (0.14 + 0.62 * f) + h * (0.42 - 0.08 * f)
 		var w := r * (1.0 - 0.62 * f)
-		var bl := project(t.x - w, y0, t.z)
-		var br := project(t.x + w, y0, t.z)
-		var tp := project(t.x, minf(y1, h), t.z)
+		var bl: Vector2 = at.call(-w, y0)
+		var br: Vector2 = at.call(w, y0)
+		var tp: Vector2 = at.call(0.0, minf(y1, h))
 		var col := dark.lightened(0.07 * k)
-		draw_colored_polygon(PackedVector2Array([Vector2(bl.x, bl.y), Vector2(br.x, br.y), Vector2(tp.x, tp.y)]), col)
+		ci.draw_colored_polygon(PackedVector2Array([bl, br, tp]), col)
 		# A lighter edge on the sunny side.
-		draw_line(Vector2(tp.x, tp.y), Vector2(br.x, br.y), col.lightened(0.12), maxf(1, 0.04 * base.z))
+		ci.draw_line(tp, br, col.lightened(0.12), maxf(1, 0.04 * s))
 
 
 func _lanes_of(o: Dictionary) -> Array:
@@ -1190,23 +1257,33 @@ func _draw_root(o: Dictionary) -> void:
 	var b := project(x1, 0, z)
 	if a.z <= 0:
 		return
-	var col := _fog(Color("#6b4423"), z)
-	# A gnarled root humping out of the path across all three lanes.
+	# The lab's root image: one per path it lies across.
+	if SpriteArt.has_art("root"):
+		for l in _lanes_of(o):
+			var c := project(l * LANE, 0, z)
+			_sprite_by_width("root", Vector2(c.x, c.y + 0.04 * c.z), LANE * 1.15 * c.z, _fog(Color.WHITE, z), time * 1000.0 + z * 31.0 + l * 7.0)
+		return
+	draw_root_art(self, Vector2(a.x, a.y), Vector2(b.x, b.y), a.z, z, 4 if o.lane == -9 else 1, _fog_k(z))
+
+
+## The placeholder root from `a` to `b` on the path (`s` px per metre): a gnarled root
+## humping out of it with `knots` knots; `seed` varies the humps.
+static func draw_root_art(ci: CanvasItem, a: Vector2, b: Vector2, s: float, seed: float, knots: int, fog_k := 0.0) -> void:
+	var col := fog_col(Color("#6b4423"), fog_k)
 	var top := PackedVector2Array()
 	var poly := PackedVector2Array()
 	for i in 17:
 		var k := i / 16.0
-		var hump := (0.55 + 0.45 * sin(k * PI * 3.0 + z)) * sin(k * PI) ** 0.4
-		top.append(Vector2(lerpf(a.x, b.x, k), a.y - ROOT_H * 0.9 * a.z * hump))
+		var hump := (0.55 + 0.45 * sin(k * PI * 3.0 + seed)) * sin(k * PI) ** 0.4
+		top.append(Vector2(lerpf(a.x, b.x, k), lerpf(a.y, b.y, k) - ROOT_H * 0.9 * s * hump))
 	poly.append_array(top)
-	poly.append(Vector2(b.x, b.y + 0.04 * a.z))
-	poly.append(Vector2(a.x, a.y + 0.04 * a.z))
-	Draw.polygon_safe(self, poly, col)
-	draw_polyline(top, col.lightened(0.25), maxf(1, 0.06 * a.z), true)
-	for i in (4 if o.lane == -9 else 1):
-		var k := 0.2 + i * 0.2 if o.lane == -9 else 0.5
-		var kx := lerpf(a.x, b.x, k)
-		draw_circle(Vector2(kx, a.y - ROOT_H * 0.35 * a.z), 0.05 * a.z, col.darkened(0.25))
+	poly.append(Vector2(b.x, b.y + 0.04 * s))
+	poly.append(Vector2(a.x, a.y + 0.04 * s))
+	Draw.polygon_safe(ci, poly, col)
+	ci.draw_polyline(top, col.lightened(0.25), maxf(1, 0.06 * s), true)
+	for i in knots:
+		var k := 0.2 + i * 0.2 if knots > 1 else 0.5
+		ci.draw_circle(Vector2(lerpf(a.x, b.x, k), a.y - ROOT_H * 0.35 * s), 0.05 * s, col.darkened(0.25))
 
 
 func _draw_branch(o: Dictionary) -> void:
@@ -1214,14 +1291,21 @@ func _draw_branch(o: Dictionary) -> void:
 	var c := project(o.lane * LANE, 0, z)
 	if c.z <= 0:
 		return
-	var w := LANE * 0.55 * c.z
-	var top := c.y - BRANCH_H * 0.85 * c.z
-	var col := _fog(Color("#7a5230"), z)
-	# A fallen branch lying across the lane on two stubs.
-	draw_line(Vector2(c.x - w, c.y), Vector2(c.x - w * 0.8, top), col.darkened(0.2), maxf(1, 0.12 * c.z))
-	draw_line(Vector2(c.x + w, c.y), Vector2(c.x + w * 0.8, top), col.darkened(0.2), maxf(1, 0.12 * c.z))
-	draw_line(Vector2(c.x - w * 1.15, top + 0.05 * c.z), Vector2(c.x + w * 1.15, top - 0.05 * c.z), col, maxf(2, 0.22 * c.z))
-	draw_circle(Vector2(c.x + w * 0.4, top - 0.12 * c.z), 0.12 * c.z, _fog(Color("#4d8f45"), z))
+	if _sprite_by_width("branch", Vector2(c.x, c.y), LANE * 1.3 * c.z, _fog(Color.WHITE, z), time * 1000.0 + z * 31.0):
+		return
+	draw_branch_art(self, Vector2(c.x, c.y), c.z, _fog_k(z))
+
+
+## The placeholder fallen branch over a path at `c` (`s` px per metre): lying across the
+## lane on two stubs, BRANCH_H high.
+static func draw_branch_art(ci: CanvasItem, c: Vector2, s: float, fog_k := 0.0) -> void:
+	var w := LANE * 0.55 * s
+	var top := c.y - BRANCH_H * 0.85 * s
+	var col := fog_col(Color("#7a5230"), fog_k)
+	ci.draw_line(Vector2(c.x - w, c.y), Vector2(c.x - w * 0.8, top), col.darkened(0.2), maxf(1, 0.12 * s))
+	ci.draw_line(Vector2(c.x + w, c.y), Vector2(c.x + w * 0.8, top), col.darkened(0.2), maxf(1, 0.12 * s))
+	ci.draw_line(Vector2(c.x - w * 1.15, top + 0.05 * s), Vector2(c.x + w * 1.15, top - 0.05 * s), col, maxf(2, 0.22 * s))
+	ci.draw_circle(Vector2(c.x + w * 0.4, top - 0.12 * s), 0.12 * s, fog_col(Color("#4d8f45"), fog_k))
 
 
 func _draw_bird(o: Dictionary) -> void:
@@ -1305,7 +1389,48 @@ func _lane_x(o: Dictionary) -> float:
 	return 0.0 if o.lane == -9 else o.lane * LANE
 
 
-## Kyra from behind (placeholder art until the back-view frames exist).
+## Kyra's height from behind (her code art: feet to the top of the head) at k = 1.
+const KYRA_BACK_H := 143.0
+
+
+## Which of the lab's back-view sprites shows her now ("" = none has frames: the code
+## art). A pose without frames falls back: carried → jump → run, standing → run.
+static func back_pose(carried: bool, air: bool, standing: bool) -> String:
+	var want: Array = ["kyra_back_carried", "kyra_back_jump", "kyra_back_run"] if carried \
+		else (["kyra_back_jump", "kyra_back_run"] if air else (["kyra_back_stand", "kyra_back_run"] if standing else ["kyra_back_run"]))
+	for id in want:
+		if SpriteArt.has_art(id):
+			return id
+	return ""
+
+
+## Kyra from behind in code (feet at the origin, KYRA_BACK_H × k tall): `run` -1..1 swings
+## the legs and arms, `air` tucks the legs, `arm_up` raises the arms (carried), `tail_k`
+## -1..1 swings the ponytail.
+static func draw_kyra_back(ci: CanvasItem, k: float, run: float, air: bool, arm_up: bool, tail_k: float) -> void:
+	var boot := Color("#8a4b1f")
+	var leg := Color("#9aa3ad")
+	# Legs (alternating while running, tucked in the air).
+	for side: float in [-1.0, 1.0]:
+		var lift := (8 * k if air else maxf(0, run * side) * 14 * k)
+		var lx := side * 9 * k
+		ci.draw_line(Vector2(lx, -52 * k), Vector2(lx, -12 * k - lift), leg, 9 * k)
+		ci.draw_rect(Rect2(lx - 6 * k, -14 * k - lift, 12 * k, 14 * k), boot)
+	# Tunic, sash, arms.
+	var tunic := Color("#5f9b99")
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(-22 * k, -52 * k), Vector2(22 * k, -52 * k), Vector2(17 * k, -112 * k), Vector2(-17 * k, -112 * k)]), tunic)
+	ci.draw_rect(Rect2(-19 * k, -72 * k, 38 * k, 8 * k), Color("#d97706"))
+	for side: float in [-1.0, 1.0]:
+		var swing := run * side * 10 * k
+		var hand := Vector2(side * 30 * k, (-150 * k) if arm_up else (-62 * k + swing))
+		ci.draw_line(Vector2(side * 18 * k, -106 * k), hand, tunic.darkened(0.15), 8 * k)
+	# Head from behind: white hair and a swinging ponytail.
+	ci.draw_circle(Vector2(0, -126 * k), 17 * k, Color("#f1f5f9"))
+	ci.draw_line(Vector2(0, -122 * k), Vector2(tail_k * 6 * k, -96 * k), Color("#e2e8f0"), 9 * k)
+	ci.draw_circle(Vector2(0, -118 * k), 5 * k, Color("#d97706"))
+
+
+## Kyra from behind: the lab's back-view frames, else the code art.
 func _draw_player() -> void:
 	var g := project(px, 0, dist)
 	var c := project(px, py, dist)
@@ -1346,30 +1471,14 @@ func _draw_player() -> void:
 	var grow := 1.0
 	if intro > 0 and not _landed:
 		grow = lerpf(INTRO_FALL_SCALE, 1.0, 1.0 - clampf(py / INTRO_FROM_Y, 0, 1))
-	draw_set_transform(feet, lean, Vector2(1.0 + sq, 1.0 - sq) * grow * hand_k)
-	var boot := Color("#8a4b1f")
-	var leg := Color("#9aa3ad")
-	# Legs (alternating while running, tucked in the air).
-	for side: float in [-1.0, 1.0]:
-		var lift := (8 * k if air else maxf(0, run * side) * 14 * k)
-		var lx := side * 9 * k
-		draw_line(Vector2(lx, -52 * k), Vector2(lx, -12 * k - lift), leg, 9 * k)
-		draw_rect(Rect2(lx - 6 * k, -14 * k - lift, 12 * k, 14 * k), boot)
-	# Tunic, sash, arms.
-	var tunic := Color("#5f9b99")
-	draw_colored_polygon(PackedVector2Array([Vector2(-22 * k, -52 * k), Vector2(22 * k, -52 * k), Vector2(17 * k, -112 * k), Vector2(-17 * k, -112 * k)]), tunic)
-	draw_rect(Rect2(-19 * k, -72 * k, 38 * k, 8 * k), Color("#d97706"))
-	var arm_up := carry_t > 0
-	for side: float in [-1.0, 1.0]:
-		var swing := run * side * 10 * k
-		var hand := Vector2(side * 30 * k, (-150 * k) if arm_up else (-62 * k + swing))
-		draw_line(Vector2(side * 18 * k, -106 * k), hand, tunic.darkened(0.15), 8 * k)
-	# Head from behind: white hair and a swinging ponytail.
-	draw_circle(Vector2(0, -126 * k), 17 * k, Color("#f1f5f9"))
-	var tail := sin(time * 8) * 6 * k
-	draw_line(Vector2(0, -122 * k), Vector2(tail, -96 * k), Color("#e2e8f0"), 9 * k)
-	draw_circle(Vector2(0, -118 * k), 5 * k, Color("#d97706"))
-	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+	var sc := Vector2(1.0 + sq, 1.0 - sq) * grow * hand_k
+	# The lab's back-view frames (Animations > Forest run), or the code art.
+	var pose := back_pose(carry_t > 0, air, run == 0.0)
+	var run_ms := time * 1000.0 * (9.0 / 16.0 if slow else 1.0)
+	if pose == "" or not _sprite_on_feet(pose, feet, KYRA_BACK_H * k, Color.WHITE, false, run_ms, lean, sc):
+		draw_set_transform(feet, lean, sc)
+		draw_kyra_back(self, k, run, air, carry_t > 0, sin(time * 8))
+		draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
 	if carry_t > 0:
 		# The flying notification holding her.
 		var bp := Vector2(c.x, c.y - 165 * k)
