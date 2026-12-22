@@ -1904,6 +1904,7 @@ func _run() -> void:
 	var cres: Dictionary = await ghs.commit({"x.txt": "x".to_utf8_buffer()}, "test")
 	GitHubSave.token_override = ""
 	GitHubSave.api_base = api0
+	await _github_retry()
 	ghs.queue_free()
 	check(not cres.ok and cres.error != "no token" and not GitHubSave.has_token(), "the team password setup commits with the pasted token (not 'no token')")
 	DevAccess.data_override = null
@@ -4429,3 +4430,44 @@ func _runner_sprites() -> void:
 	rs_ci.queue_free()
 	rr.queue_free()
 	SpriteArt.overrides = rs_before
+
+
+## A fake GitHub: the first ref read is stale (another commit landed meanwhile), so the
+## ref update is "not a fast forward" until the commit is made again on the new head.
+class FakeGitHub extends GitHubSave:
+	var real_head := "B"
+	var stale := true
+	var parents: Array = []
+	var gets: Array = []
+	func _api(method: int, path: String, body: Variant = null) -> Dictionary:
+		await get_tree().process_frame
+		if method == HTTPClient.METHOD_GET:
+			gets.append(path)
+			if path == "":
+				return {"ok": true, "data": {"default_branch": "main"}}
+			if path.begins_with("/git/ref/heads/"):
+				var h := "A" if stale else real_head
+				stale = false
+				return {"ok": true, "data": {"object": {"sha": h}}}
+			return {"ok": true, "data": {"tree": {"sha": "t-" + path.get_file()}}}
+		if path == "/git/blobs":
+			return {"ok": true, "data": {"sha": "blob"}}
+		if path == "/git/trees":
+			return {"ok": true, "data": {"sha": "tree"}}
+		if path == "/git/commits":
+			parents.append(body.parents[0])
+			return {"ok": true, "data": {"sha": "C%d" % parents.size()}}
+		# PATCH the ref: only on top of the real head.
+		if parents.back() != real_head:
+			return {"ok": false, "error": "HTTP 422: Update is not a fast forward"}
+		return {"ok": true, "data": {}}
+
+
+func _github_retry() -> void:
+	var fg := FakeGitHub.new()
+	add_child(fg)
+	GitHubSave.token_override = "test"
+	var r: Dictionary = await fg.commit({"godot/data/x.json": "{}".to_utf8_buffer()}, "test")
+	GitHubSave.token_override = ""
+	check(r.ok and fg.parents == ["A", "B"] and r.sha == "C2", "a save whose branch moved on meanwhile (not a fast forward) is committed again on the new head")
+	fg.queue_free()

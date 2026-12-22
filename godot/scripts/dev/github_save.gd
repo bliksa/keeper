@@ -40,6 +40,10 @@ static func forget_token() -> void:
 		DirAccess.remove_absolute(TOKEN_FILE)
 
 
+## How often a commit is retried on the branch's newer head ("not a fast forward").
+const COMMIT_TRIES := 4
+
+
 func _ready() -> void:
 	if OS.has_feature("web"):
 		var q: Variant = JavaScriptBridge.eval("new URLSearchParams(location.search).get('gh_api') || ''")
@@ -57,6 +61,10 @@ func _api(method: int, path: String, body: Variant = null) -> Dictionary:
 		"Content-Type: application/json",
 	])
 	var url := api_base + "/repos/%s/%s%s" % [OWNER, REPO, path]
+	if method == HTTPClient.METHOD_GET:
+		# The browser keeps GitHub's GET answers up to 60 s: a stale branch head made a
+		# save right after another commit fail ("Update is not a fast forward").
+		url += ("&" if "?" in url else "?") + "nocache=%d" % Time.get_ticks_usec()
 	var err := req.request(url, headers, method, "" if body == null else JSON.stringify(body))
 	if err != OK:
 		req.queue_free()
@@ -100,13 +108,6 @@ func commit(files: Dictionary, message: String) -> Dictionary:
 	if not repo.ok:
 		return repo
 	var branch: String = repo.data.get("default_branch", "main")
-	var ref := await _api(HTTPClient.METHOD_GET, "/git/ref/heads/" + branch)
-	if not ref.ok:
-		return ref
-	var head: String = ref.data.object.sha
-	var head_commit := await _api(HTTPClient.METHOD_GET, "/git/commits/" + head)
-	if not head_commit.ok:
-		return head_commit
 	var tree := []
 	var n := 0
 	for path in files:
@@ -118,17 +119,31 @@ func commit(files: Dictionary, message: String) -> Dictionary:
 			return blob
 		tree.append({"path": path, "mode": "100644", "type": "blob", "sha": blob.data.sha})
 	progress.emit("Committing…")
-	var new_tree := await _api(HTTPClient.METHOD_POST, "/git/trees",
-		{"base_tree": head_commit.data.tree.sha, "tree": tree})
-	if not new_tree.ok:
-		return new_tree
-	var c := await _api(HTTPClient.METHOD_POST, "/git/commits",
-		{"message": message, "tree": new_tree.data.sha, "parents": [head]})
-	if not c.ok:
-		return c
-	var upd := await _api(HTTPClient.METHOD_PATCH, "/git/refs/heads/" + branch, {"sha": c.data.sha})
-	if not upd.ok:
-		return upd
+	# On the branch's newest commit; if another commit landed meanwhile (the ref update
+	# is then "not a fast forward"), again on top of that one.
+	var c := {}
+	for attempt in COMMIT_TRIES:
+		var ref := await _api(HTTPClient.METHOD_GET, "/git/ref/heads/" + branch)
+		if not ref.ok:
+			return ref
+		var head: String = ref.data.object.sha
+		var head_commit := await _api(HTTPClient.METHOD_GET, "/git/commits/" + head)
+		if not head_commit.ok:
+			return head_commit
+		var new_tree := await _api(HTTPClient.METHOD_POST, "/git/trees",
+			{"base_tree": head_commit.data.tree.sha, "tree": tree})
+		if not new_tree.ok:
+			return new_tree
+		c = await _api(HTTPClient.METHOD_POST, "/git/commits",
+			{"message": message, "tree": new_tree.data.sha, "parents": [head]})
+		if not c.ok:
+			return c
+		var upd := await _api(HTTPClient.METHOD_PATCH, "/git/refs/heads/" + branch, {"sha": c.data.sha})
+		if upd.ok:
+			break
+		if not "fast forward" in str(upd.error) or attempt == COMMIT_TRIES - 1:
+			return upd
+		progress.emit("The branch moved on, committing again…")
 	progress.emit("Saved.")
 	return {"ok": true, "sha": c.data.sha, "url": "https://github.com/%s/%s/commit/%s" % [OWNER, REPO, c.data.sha]}
 
