@@ -237,6 +237,8 @@ const CONTROLS_TIME := 6.0
 var trees: Array = []
 var _tree_rng := RandomNumberGenerator.new()
 var _tree_z := 0.0
+## The trees' z, sorted (as `trees`): a binary search finds the ones in view.
+var _tree_zs := PackedFloat32Array()
 var _font: Font
 var _prev_slow := false
 ## The abilities usable right now, under the water pill (AbilityHints).
@@ -264,6 +266,7 @@ func _ready() -> void:
 ## Trees along both sides of the path up to the end of the course (grows when a
 ## stage repeats further on).
 func _extend_trees() -> void:
+	var from := trees.size()
 	while _tree_z < length + VIEW:
 		# A dense conifer forest: a few trees per side at every step, the nearest
 		# row close to the path, more and taller ones further out.
@@ -273,6 +276,20 @@ func _extend_trees() -> void:
 				var x := side * (4.8 + k * _tree_rng.randf_range(1.6, 2.8) + _tree_rng.randf_range(0, 1.2))
 				trees.append({"x": x, "z": _tree_z + _tree_rng.randf_range(0, 1.8), "h": _tree_rng.randf_range(5.5, 10.5) + k * 0.6, "r": _tree_rng.randf_range(1.1, 1.8), "tone": _tree_rng.randf()})
 		_tree_z += _tree_rng.randf_range(1.4, 2.2)
+	# Kept in z order so a frame only looks at the trees in view (_items_in_view). They come
+	# nearly in order (each a little ahead of the step), so an insertion sort of the new
+	# ones is quick, also when the forest grows in the middle of the run.
+	_tree_zs.resize(trees.size())
+	for i in range(from, trees.size()):
+		var t: Dictionary = trees[i]
+		var z: float = t.z
+		var j := i
+		while j > 0 and _tree_zs[j - 1] > z:
+			trees[j] = trees[j - 1]
+			_tree_zs[j] = _tree_zs[j - 1]
+			j -= 1
+		trees[j] = t
+		_tree_zs[j] = z
 
 
 ## The course from the top-down map. Per cell:
@@ -1114,6 +1131,10 @@ func _sprite_on_feet(id: String, feet: Vector2, h: float, mod := Color.WHITE, fl
 	var src := Rect2(0, 0, t.get_width(), t.get_height())
 	if flip:
 		src = Rect2(t.get_width(), 0, -t.get_width(), t.get_height())
+	if lean == 0.0 and sc == Vector2.ONE:
+		# Trees, roots, branches: no transform, so hundreds of them batch into one draw.
+		draw_texture_rect_region(t, Rect2(feet.x - w / 2, feet.y - h, w, h), src, mod)
+		return true
 	draw_set_transform(feet, lean, sc)
 	draw_texture_rect_region(t, Rect2(-w / 2, -h, w, h), src, mod)
 	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
@@ -1151,17 +1172,7 @@ func _draw() -> void:
 			draw_line(Vector2(a.x, a.y), Vector2(b.x, b.y), _fog(Color("#9c7448"), sz), maxf(1, a.z * 0.05))
 		sz += 3.0
 	# Far to near: trees and course objects.
-	var items := []
-	for t in trees:
-		if t.z > dist - CAM_BACK + 0.5 and t.z < dist + VIEW:
-			items.append([t.z, "tree", t])
-	for o in objects:
-		var oz: float = o.z + o.dz
-		if intro > 0 and intro_elapsed() < INTRO_TREES + 0.8:
-			break
-		if oz > dist - CAM_BACK + 0.5 and oz < dist + VIEW and not o.taken and o.kind != "dialog":
-			items.append([oz, o.kind, o])
-	items.sort_custom(func(a, b): return a[0] > b[0])
+	var items := _items_in_view()
 	var player_drawn := false
 	for it in items:
 		if not player_drawn and it[0] < dist:
@@ -1210,11 +1221,42 @@ func _draw() -> void:
 		_draw_grain()
 
 
+## What the frame draws, far to near: [z, kind, dict] for the trees and the course's things
+## in view. The trees come from their sorted list (no pass over the whole forest), only the
+## few things in view are sorted, then both are merged.
+func _items_in_view() -> Array:
+	var lo := dist - CAM_BACK + 0.5
+	var hi := dist + VIEW
+	var objs := []
+	if not (intro > 0 and intro_elapsed() < INTRO_TREES + 0.8):
+		for o in objects:
+			var oz: float = o.z + o.dz
+			if oz > lo and oz < hi and not o.taken and o.kind != "dialog":
+				objs.append([oz, o.kind, o])
+		objs.sort_custom(func(a, b): return a[0] > b[0])
+	var i := _tree_zs.bsearch(hi, true) - 1
+	var i0 := _tree_zs.bsearch(lo, false)
+	var items := []
+	var j := 0
+	while i >= i0 or j < objs.size():
+		if i >= i0 and (j >= objs.size() or _tree_zs[i] > objs[j][0]):
+			items.append([_tree_zs[i], "tree", trees[i]])
+			i -= 1
+		else:
+			items.append(objs[j])
+			j += 1
+	return items
+
+
 ## A conifer: the lab's frames (Animations > Forest run > Tree, flipped for every other
 ## tree) or the code art.
 func _draw_tree(t: Dictionary) -> void:
 	var base := project(t.x, 0, t.z)
 	if base.z <= 0:
+		return
+	# Off the screen's sides (the near side rows): nothing to draw.
+	var half: float = maxf(t.r, 0.4 * t.h) * base.z
+	if base.x + half < 0 or base.x - half > W:
 		return
 	var fog_k := _fog_k(t.z)
 	if _sprite_on_feet("tree", Vector2(base.x, base.y), t.h * base.z, _fog(Color.WHITE, t.z), t.tone > 0.5, time * 1000.0 + t.z * 53.0):
@@ -1226,8 +1268,7 @@ func _draw_tree(t: Dictionary) -> void:
 ## a short trunk and three or four stacked tiers, narrower towards the top, faded into
 ## the haze by `fog_k`.
 static func draw_tree_art(ci: CanvasItem, base: Vector2, s: float, h: float, r: float, tone: float, fog_k := 0.0) -> void:
-	var at := func(x: float, y: float) -> Vector2: return base + Vector2(x * s, -y * s)
-	ci.draw_line(base, at.call(0.0, h * 0.18), fog_col(Color("#4a2f1c"), fog_k), maxf(1, 0.28 * s))
+	ci.draw_line(base, base + Vector2(0, -h * 0.18 * s), fog_col(Color("#4a2f1c"), fog_k), maxf(1, 0.28 * s))
 	var dark := fog_col(Color("#1f4d33").lerp(Color("#2e6a3f"), tone), fog_k)
 	var tiers: int = 4 if h > 7.0 else 3
 	for k in tiers:
@@ -1235,13 +1276,16 @@ static func draw_tree_art(ci: CanvasItem, base: Vector2, s: float, h: float, r: 
 		var y0 := h * (0.14 + 0.62 * f)
 		var y1 := h * (0.14 + 0.62 * f) + h * (0.42 - 0.08 * f)
 		var w := r * (1.0 - 0.62 * f)
-		var bl: Vector2 = at.call(-w, y0)
-		var br: Vector2 = at.call(w, y0)
-		var tp: Vector2 = at.call(0.0, minf(y1, h))
+		var bl := base + Vector2(-w * s, -y0 * s)
+		var br := base + Vector2(w * s, -y0 * s)
+		var tp := base + Vector2(0, -minf(y1, h) * s)
 		var col := dark.lightened(0.07 * k)
-		ci.draw_colored_polygon(PackedVector2Array([bl, br, tp]), col)
-		# A lighter edge on the sunny side.
-		ci.draw_line(tp, br, col.lightened(0.12), maxf(1, 0.04 * s))
+		# A primitive, not a polygon: on the web each polygon makes its own GPU buffers every
+		# frame (hundreds of trees made the run stutter); primitives are batched.
+		ci.draw_primitive(PackedVector2Array([bl, br, tp]), PackedColorArray([col, col, col]), PackedVector2Array())
+		# A lighter edge on the sunny side (too thin to see on the far ones).
+		if s > 12.0:
+			ci.draw_line(tp, br, col.lightened(0.12), maxf(1, 0.04 * s))
 
 
 func _lanes_of(o: Dictionary) -> Array:

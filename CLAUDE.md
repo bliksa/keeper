@@ -137,7 +137,10 @@ every other one mirrored), `root` / `branch` (drawn as wide as a path, one per p
 horizon) / `runner_ground` (below it, behind the path; both cropped to fill), plus the drop, sun piece, flying
 notification and vine. `ForestRunner._sprite_on_feet` / `_sprite_by_width` / `_draw_backdrop` draw them; without
 frames the static code art (`draw_kyra_back`, `draw_tree_art`, `draw_root_art`, `draw_branch_art`, `draw_sky`),
-which the lab also previews.
+which the lab also previews. **Performance** (web): every `draw_colored_polygon` / `draw_circle` / `draw_polyline`
+makes its own GPU buffers each frame in the web build, so the run's many things use batched `draw_primitive` /
+textures without a transform; trees are kept sorted by z (`_tree_zs`, `_items_in_view`: only those in view are
+looked at) and the off-screen ones are skipped.
 
 The UI has three parts:
 - an animation dropdown;

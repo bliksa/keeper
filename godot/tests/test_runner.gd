@@ -839,6 +839,19 @@ func _run() -> void:
 	var first_piece: Array = rn.objects.filter(func(o): return o.kind == "sun" and o.stage == 0)
 	check(rn.loops == 1 and rn.stage == 0 and absf(rn.dist - rn.stages[0].start) < 2 and first_piece[0].z > rn.dist and node_box().node_id() == "", "the stage repeats seamlessly ahead of her while its pieces are missing (no message)")
 	check(rn.trees.any(func(t): return t.z > rn.stages[0].end), "the forest grows on with it")
+	var rn_sorted := true
+	for i in range(1, rn.trees.size()):
+		rn_sorted = rn_sorted and rn.trees[i - 1].z <= rn.trees[i].z
+	var rn_naive := []
+	for t in rn.trees:
+		if t.z > rn.dist - ForestRunner.CAM_BACK + 0.5 and t.z < rn.dist + ForestRunner.VIEW:
+			rn_naive.append(t)
+	var rn_items: Array = rn._items_in_view()
+	var rn_seen := rn_items.filter(func(it): return it[1] == "tree").map(func(it): return it[2])
+	var rn_far_first := true
+	for i in range(1, rn_items.size()):
+		rn_far_first = rn_far_first and rn_items[i - 1][0] >= rn_items[i][0]
+	check(rn_sorted and rn_seen.size() == rn_naive.size() and rn_naive.all(func(t): return rn_seen.has(t)) and rn_far_first, "the trees stay in z order after growing; a frame draws exactly those in view, far to near with the course's things")
 	for n in ForestRunner.SUN_TOTAL:
 		var pieces: Array = rn.objects.filter(func(o): return o.kind == "sun" and not o.taken)
 		var pc: Dictionary = pieces[0]
