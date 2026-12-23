@@ -340,12 +340,12 @@
     "background": "",
     "board": "",
     "cell": "",
-    "pipe_straight": "res://assets/minigames/mg3-trubka-1-1d0450c4.png",
-    "pipe_corner": "res://assets/minigames/mg3-trubka-2-406ff4b2.png",
+    "pipe_straight": "res://assets/minigames/mg3-trubka-1-trans-1d0450c4.png",
+    "pipe_corner": "res://assets/minigames/mg3-trubka-2trans-406ff4b2.png",
     "pipe_cross": "",
     "badge_water": "res://assets/minigames/mg3-ikonka3-ab45eb57.png",
-    "badge_coffee": "res://assets/minigames/mg3-ikonka4-9b8a0547.png",
-    "badge_kyra": "res://assets/minigames/mg3-ikonka1-f689805f.png",
-    "badge_trash": "res://assets/minigames/mg3-ikonka2-466701d1.png"
+    "badge_coffee": "res://assets/minigames/mg3-ikonakava-c73e858b.png",
+    "badge_kyra": "res://assets/minigames/mg3-ikonakyra-5056ce8d.png",
+    "badge_trash": "res://assets/minigames/mg3-ikonakos-5b64afd6.png"
   }
 }
