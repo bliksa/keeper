@@ -234,8 +234,8 @@
  "DIA_M12": "Nice. Estrogen can help memory and focus a little, but research shows small differences, and everyone is different.",
  "DIA_M13": "Every phase of the cycle has its strength. This one is good for starting new things.",
  "DIA_M14": "Your body is building a new lining inside the womb: a soft, well-fed bed. It needs good food.",
- "DIA_M15": "Catch the beans, nuts, vegetables, fish and fruit on the cushion. Dodge the lightning: that's stress, and it thins the cushion.",
- "DIA_M16": "The cushion is thick and full. That's the endometrium: a safe, nourishing layer the body builds every cycle.",
+ "DIA_M15": "Eat the beans, nuts, vegetables, fish and fruit flying past. Dodge the lightning: that's stress, and it thins the lining.",
+ "DIA_M16": "The lining is thick and full. That's the endometrium: a safe, nourishing layer the body builds every cycle.",
  "DIA_M17": "Big stress disturbs this. The body reads it as danger and can delay ovulation. So eat well, and take breaks.",
  "DIA_M18": "Your body sends signals all through this phase. Pair each one with what it means.",
  "DIA_M19": "You read your body well. Not every pair had to be right on the first try; the point is to slow down and notice.",
@@ -250,10 +250,10 @@
  "SCENE_ROOM": "Kyra's room",
  "SCENE_BAG": "School bag",
  "SCENE_MARKET": "At the market",
- "MG9_HINT": "Move the cushion with <KB>← →</KB><GP>D-pad</GP> or the mouse. Catch the food, dodge the lightning.",
+ "MG9_HINT": "Move the mouth with the <KB>arrows</KB><GP>D-pad</GP> or the mouse. Eat the food, dodge the lightning.",
  "MG9_NUTRIENTS": "Nutrients",
  "MG9_STRESS": "Stress",
- "MG9_RESET": "Too much stress! The cushion thinned. Once more from the start.",
+ "MG9_RESET": "Too much stress! The lining thinned. Once more from the start.",
  "FOOD_BEANS": "Beans",
  "FOOD_NUTS": "Nuts",
  "FOOD_VEG": "Vegetables",
@@ -460,5 +460,6 @@
  "END_PHASE_3": "The ovary releases an egg: the few days before it and that day are the fertile ones.",
  "END_PHASE_4": "Progesterone takes over; if PMS comes before your period, rest and being kind to yourself help.",
  "END_CLOSING": "The cycle comes round again, and now you know it.",
- "END_NOTE": "Every body has its own rhythm: a cycle rarely lasts exactly 28 days."
+ "END_NOTE": "Every body has its own rhythm: a cycle rarely lasts exactly 28 days.",
+ "MG9_LINING": "Lining"
 }

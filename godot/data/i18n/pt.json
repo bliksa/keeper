@@ -234,8 +234,8 @@
  "DIA_M12": "Boa. O estrogénio pode ajudar um pouco a memória e a concentração, mas a investigação mostra diferenças pequenas, e cada pessoa é diferente.",
  "DIA_M13": "Cada fase do ciclo tem a sua força. Esta é boa para começar coisas novas.",
  "DIA_M14": "O teu corpo está a construir um novo revestimento no útero: uma cama macia e bem alimentada. Precisa de boa comida.",
- "DIA_M15": "Apanha o feijão, as nozes, os legumes, o peixe e a fruta na almofada. Desvia-te dos relâmpagos: são o stress, e afinam a almofada.",
- "DIA_M16": "A almofada está grossa e cheia. É o endométrio: uma camada segura e nutritiva que o corpo constrói em cada ciclo.",
+ "DIA_M15": "Come o feijão, as nozes, os legumes, o peixe e a fruta que passam a voar. Desvia-te dos relâmpagos: são o stress, e afinam o revestimento.",
+ "DIA_M16": "O revestimento está grosso e cheio. É o endométrio: uma camada segura e nutritiva que o corpo constrói em cada ciclo.",
  "DIA_M17": "Um stress grande perturba isto. O corpo lê-o como perigo e pode atrasar a ovulação. Por isso come bem e faz pausas.",
  "DIA_M18": "O teu corpo envia sinais durante toda esta fase. Junta cada um ao seu significado.",
  "DIA_M19": "Lês bem o teu corpo. Nem todos os pares tinham de sair à primeira; o importante é abrandar e reparar.",
@@ -250,10 +250,10 @@
  "SCENE_ROOM": "O quarto da Kyra",
  "SCENE_BAG": "Mochila da escola",
  "SCENE_MARKET": "No mercado",
- "MG9_HINT": "Move a almofada com <KB>← →</KB><GP>D-pad</GP> ou com o rato. Apanha a comida, desvia-te dos relâmpagos.",
+ "MG9_HINT": "Move a boca com as <KB>setas</KB><GP>D-pad</GP> ou com o rato. Come a comida, desvia-te dos relâmpagos.",
  "MG9_NUTRIENTS": "Nutrientes",
  "MG9_STRESS": "Stress",
- "MG9_RESET": "Stress a mais! A almofada ficou fina. Outra vez do início.",
+ "MG9_RESET": "Stress a mais! O revestimento ficou fino. Outra vez do início.",
  "FOOD_BEANS": "Feijão",
  "FOOD_NUTS": "Nozes",
  "FOOD_VEG": "Legumes",
@@ -460,5 +460,6 @@
  "END_PHASE_3": "O ovário liberta um óvulo: os dias férteis são sobretudo os anteriores e o próprio dia.",
  "END_PHASE_4": "Manda a progesterona; se a TPM chegar antes da menstruação, descansa e trata-te com carinho.",
  "END_CLOSING": "O ciclo recomeça, e agora já o conheces.",
- "END_NOTE": "Cada corpo tem o seu ritmo: um ciclo raramente dura exatamente 28 dias."
+ "END_NOTE": "Cada corpo tem o seu ritmo: um ciclo raramente dura exatamente 28 dias.",
+ "MG9_LINING": "Revestimento"
 }

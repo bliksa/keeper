@@ -1,8 +1,11 @@
 class_name CatchGame
 extends Minigame
-## Level 2, minigame 9 ("Chyť, čo potrebuješ, vyhni sa stresu"): catch the
-## nutrients on the cushion (the growing lining), dodge the lightning (stress).
-## 20 nutrients win; 3 lightning strikes restart the round; it speeds up.
+## Level 2, minigame 9 ("Zjedz, čo potrebuješ, vyhni sa stresu"), in the look of an early
+## home console (chunky pixels, a striped playfield, square-wave blips): a big mouth moves
+## freely over the field (← → ↑ ↓, the D-pad / stick or the mouse) and eats the nutrients
+## flying across it in lanes; the lightning (stress) flies too and must be dodged. Every
+## nutrient thickens the lining at the bottom; 20 win; 3 strikes thin it away and restart
+## the round; it speeds up.
 
 const ID := "mg9"
 ## Goal, speeds and foods come from data/minigames/mg9.json (MinigameData, Developer mode > Minigames).
@@ -15,8 +18,8 @@ var BOLT_CHANCE: float = MinigameData.num(ID, "bolt_chance")
 var SPAWN_START: float = MinigameData.num(ID, "spawn_start")
 var SPAWN_MIN: float = MinigameData.num(ID, "spawn_min")
 var SPAWN_PER_CATCH: float = MinigameData.num(ID, "spawn_per_catch")
-var CUSHION_W: float = MinigameData.num(ID, "cushion_w")
-var CUSHION_SPEED: float = MinigameData.num(ID, "cushion_speed")
+var MOUTH_SPEED: float = MinigameData.num(ID, "mouth_speed")
+var LANES: int = MinigameData.int_of(ID, "lanes")
 var FOODS: Array = MinigameData.content(ID, "foods")
 
 
@@ -24,47 +27,81 @@ var FOODS: Array = MinigameData.content(ID, "foods")
 static func data_schema() -> Dictionary:
 	return {
 		"params": [
-			{"key": "goal", "default": 20, "min": 3, "max": 60, "step": 1, "tip": "Nutrients to catch to win"},
+			{"key": "goal", "default": 20, "min": 3, "max": 60, "step": 1, "tip": "Nutrients to eat to win"},
 			{"key": "max_strikes", "default": 3, "min": 1, "max": 4, "step": 1, "tip": "Lightning strikes that restart the round"},
-			{"key": "start_speed", "default": 3.0, "min": 1.0, "max": 10.0, "step": 0.1, "tip": "Falling speed at the start (px per frame at 60 fps)"},
-			{"key": "speed_step", "default": 0.5, "min": 0.0, "max": 3.0, "step": 0.1, "tip": "Falling speed added every speed_every nutrients"},
-			{"key": "speed_every", "default": 5, "min": 1, "max": 20, "step": 1, "tip": "Nutrients caught between speed-ups"},
-			{"key": "bolt_chance", "default": 0.25, "min": 0.0, "max": 0.8, "step": 0.05, "tip": "Chance that a falling thing is lightning"},
-			{"key": "spawn_start", "default": 0.9, "min": 0.2, "max": 3.0, "step": 0.05, "tip": "Seconds between falling things at the start"},
-			{"key": "spawn_min", "default": 0.45, "min": 0.1, "max": 3.0, "step": 0.05, "tip": "The shortest time between falling things"},
-			{"key": "spawn_per_catch", "default": 0.02, "min": 0.0, "max": 0.2, "step": 0.01, "tip": "Seconds less between falling things per nutrient caught"},
-			{"key": "cushion_w", "default": 130, "min": 50, "max": 400, "step": 1, "tip": "Width of the cushion (px)"},
-			{"key": "cushion_speed", "default": 7.0, "min": 2.0, "max": 20.0, "step": 0.5, "tip": "Cushion speed with the keys (px per frame at 60 fps)"},
+			{"key": "start_speed", "default": 3.0, "min": 1.0, "max": 10.0, "step": 0.1, "tip": "Flying speed at the start (px per frame at 60 fps; each thing ±25 %)"},
+			{"key": "speed_step", "default": 0.4, "min": 0.0, "max": 3.0, "step": 0.1, "tip": "Flying speed added every speed_every nutrients"},
+			{"key": "speed_every", "default": 5, "min": 1, "max": 20, "step": 1, "tip": "Nutrients eaten between speed-ups"},
+			{"key": "bolt_chance", "default": 0.3, "min": 0.0, "max": 0.8, "step": 0.05, "tip": "Chance that a flying thing is lightning"},
+			{"key": "spawn_start", "default": 0.8, "min": 0.2, "max": 3.0, "step": 0.05, "tip": "Seconds between flying things at the start"},
+			{"key": "spawn_min", "default": 0.4, "min": 0.1, "max": 3.0, "step": 0.05, "tip": "The shortest time between flying things"},
+			{"key": "spawn_per_catch", "default": 0.02, "min": 0.0, "max": 0.2, "step": 0.01, "tip": "Seconds less between flying things per nutrient eaten"},
+			{"key": "mouth_speed", "default": 6.0, "min": 2.0, "max": 20.0, "step": 0.5, "tip": "The mouth's speed with the keys / stick (px per frame at 60 fps)"},
+			{"key": "lanes", "default": 6, "min": 3, "max": 8, "step": 1, "tip": "Lanes the things fly in (even lanes left → right, odd right → left)"},
 		],
 		"content": [
-			{"key": "foods", "tip": "The nutrients: name = i18n key (also the legend), col = colour", "default": [
-				{"name": "FOOD_BEANS", "col": "#b45309"}, {"name": "FOOD_NUTS", "col": "#92400e"},
-				{"name": "FOOD_VEG", "col": "#15803d"}, {"name": "FOOD_FISH", "col": "#0369a1"},
-				{"name": "FOOD_FRUIT", "col": "#dc2626"},
+			{"key": "foods", "tip": "The nutrients: name = i18n key (also the legend), col = colour (of the pixel art; a name without its own art is a blob of it)", "default": [
+				{"name": "FOOD_BEANS", "col": "#c2410c"}, {"name": "FOOD_NUTS", "col": "#a16207"},
+				{"name": "FOOD_VEG", "col": "#16a34a"}, {"name": "FOOD_FISH", "col": "#38bdf8"},
+				{"name": "FOOD_FRUIT", "col": "#ef4444"},
 			]},
 		],
 		"assets": [
 			{"key": "background", "kind": "image", "default": "", "tip": "Full-screen backdrop, 1066 × 600 (cropped to fill); empty = the game dimmed behind"},
-			{"key": "board", "kind": "image", "default": "", "tip": "The play board behind the falling things, 832 × 418 (2:1, stretched; counters and legend drawn over it)"},
-			{"key": "food_beans", "kind": "image", "default": "", "tip": "The beans falling (FOOD_BEANS), square, about 64 × 64 (shown 30 px, turning; also its legend icon)"},
-			{"key": "food_nuts", "kind": "image", "default": "", "tip": "The nuts falling (FOOD_NUTS), square, about 64 × 64 (shown 30 px, turning)"},
-			{"key": "food_veg", "kind": "image", "default": "", "tip": "The vegetables falling (FOOD_VEG), square, about 64 × 64 (shown 30 px, turning)"},
-			{"key": "food_fish", "kind": "image", "default": "", "tip": "The fish falling (FOOD_FISH), square, about 64 × 64 (shown 30 px, turning)"},
-			{"key": "food_fruit", "kind": "image", "default": "", "tip": "The fruit falling (FOOD_FRUIT), square, about 64 × 64 (shown 30 px, turning)"},
-			{"key": "bolt", "kind": "image", "default": "", "tip": "The lightning (stress) falling, upright, about 1:2 (shown 22 × 40; also the stress counter's bolts, faint when not yet struck)"},
-			{"key": "cushion", "kind": "image", "default": "", "tip": "The cushion that catches, with its stand, about 130 × 46 (3:1, stretched; flatter with each strike)"},
+			{"key": "board", "kind": "image", "default": "", "tip": "The playfield behind the lanes, 832 × 300 (stretched; empty = the striped field)"},
+			{"key": "food_beans", "kind": "image", "default": "", "tip": "The beans (FOOD_BEANS), square, 40 × 40 or a multiple (pixel art reads best; also its legend icon)"},
+			{"key": "food_nuts", "kind": "image", "default": "", "tip": "The nuts (FOOD_NUTS), square, 40 × 40 or a multiple"},
+			{"key": "food_veg", "kind": "image", "default": "", "tip": "The vegetables (FOOD_VEG), square, 40 × 40 or a multiple"},
+			{"key": "food_fish", "kind": "image", "default": "", "tip": "The fish (FOOD_FISH), square, 40 × 40 or a multiple"},
+			{"key": "food_fruit", "kind": "image", "default": "", "tip": "The fruit (FOOD_FRUIT), square, 40 × 40 or a multiple"},
+			{"key": "bolt", "kind": "image", "default": "", "tip": "The lightning (stress), square, 40 × 40 (also the stress counter's bolts, faint when not yet struck)"},
+			{"key": "mouth", "kind": "image", "default": "", "tip": "The mouth open, 60 × 40 (3:2; the player)"},
+			{"key": "mouth_shut", "kind": "image", "default": "", "tip": "The mouth shut (chewing), 60 × 40 (3:2)"},
+			{"key": "lining", "kind": "image", "default": "", "tip": "The lining at the bottom, 832 × 48 (stretched; it grows from a thin line to this with every nutrient)"},
 			{"key": "reset_note", "kind": "image", "default": "", "tip": "The note after too much stress, 460 × 70 (stretched; its text drawn over it)"},
-			{"key": "solved", "kind": "sound", "default": "finished.wav", "tip": "Enough nutrients caught"},
+			{"key": "eat", "kind": "sound", "default": "mg9_chomp.wav", "tip": "A nutrient eaten"},
+			{"key": "zap", "kind": "sound", "default": "mg9_zap.wav", "tip": "Lightning eaten (a strike)"},
+			{"key": "solved", "kind": "sound", "default": "mg9_win.wav", "tip": "Enough nutrients eaten"},
 		],
 		# The foods' keys (FOOD_ is shared with the iron plate, mg5: only these five are mg9's).
 		"texts": ["MG9_", "FOOD_BEANS", "FOOD_NUTS", "FOOD_VEG", "FOOD_FISH", "FOOD_FRUIT"],
 	}
 
 
-const CUSHION_Y := 372.0
-## The board; the reset note (14 px, 2 lines) is RESET_W wide.
+## The whole board; the top strip holds the counters and the legend, the field the lanes,
+## the bottom the lining.
 const BOARD := Rect2(117, 16, 832, 418)
+const TOP_H := 70.0
+const FIELD := Rect2(117, 86, 832, 300)
+const LINING_MAX := 48.0
+const LINING_MIN := 4.0
+## One art pixel on screen (things are 8 × 8 of them, the mouth 12 × 8).
+const PX := 5.0
+## The mouth's hitbox (half sizes) around its centre.
+const BITE := Vector2(34, 24)
+## The reset note (14 px, 2 lines) is RESET_W wide.
 const RESET_W := 460.0 - 36
+const LINING_LABEL_W := 220.0
+
+## The art: 8 × 8 (mouth 12 × 8); x = the food's colour, others from PALETTE, . = empty.
+const PALETTE := {
+	"k": Color("#1c1917"), "w": Color("#fafaf9"), "g": Color("#84cc16"), "b": Color("#78350f"),
+	"y": Color("#fde047"), "r": Color("#e11d48"), "m": Color("#4c0519"), "o": Color("#fb923c"),
+}
+const ART := {
+	"FOOD_BEANS": ["........", ".xx.....", "xwxx..xx", "xxxx.xwx", ".xx..xxx", "....xx.x", "...xwxx.", "....xx.."],
+	"FOOD_NUTS": ["...b....", "..bbb...", ".xxxxx..", "xwxxxxx.", "xxxxxxx.", "xxxxxxx.", ".xxxxx..", "..xxx..."],
+	"FOOD_VEG": ["..xx.x..", ".xxxxxx.", "xxwxxxxx", "xxxxxxxx", ".xxxxxx.", "...gg...", "...gg...", "..ggg..."],
+	"FOOD_FISH": ["........", "...xx...", ".xxxxx.x", "xwkxxxxx", "xxxxxxxx", ".xxxxx.x", "...xx...", "........"],
+	"FOOD_FRUIT": ["....b...", "...bgg..", ".xx.xx..", "xwxxxxx.", "xxxxxxx.", "xxxxxxx.", ".xxxxx..", "..x.x..."],
+	"bolt": ["....yyy.", "...yyy..", "..yyy...", ".yyyyyy.", "...yyy..", "..yyy...", ".yy.....", "y......."],
+	"mouth": ["..rrrrrrrr..", ".rrwwwwwwrr.", "rrmmmmmmmmrr", "rmmmmmmmmmmr", "rmmmmmmmmmmr", "rrmmmmmmmmrr", ".rrwwwwwwrr.", "..rrrrrrrr.."],
+	"mouth_shut": ["............", "............", "..rrrrrrrr..", ".rrrrrrrrrr.", "rrmmmmmmmmrr", ".rrrrrrrrrr.", "..rrrrrrrr..", "............"],
+}
+## Blocky digits, 3 × 5.
+const DIGITS := ["111101101101111", "010110010010111", "111001111100111", "111001111001111", "101101111001001",
+	"111100111001111", "111100111101111", "111001001001001", "111101111101111", "111101111001111"]
+const SLASH := "001011010110100"
 
 
 ## Texts that don't fit their place in the current language ([] = all fit; the tests).
@@ -72,29 +109,35 @@ static func fit_problems() -> Array:
 	var out: Array = []
 	var fb: Font = Text.font_bold
 	out.append(Draw.fit_problem("MG9_RESET", fb, Text.plain(Text.t("MG9_RESET")), RESET_W, 14, 2))
-	# The counters share the top line: nutrients left, stress (+ its bolts) right.
-	var goal := MinigameData.int_of(ID, "goal")
-	var top := fb.get_string_size("%s  %d / %d" % [Text.plain(Text.t("MG9_NUTRIENTS")), goal, goal], HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x \
-		+ fb.get_string_size(Text.plain(Text.t("MG9_STRESS")), HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + MinigameData.int_of(ID, "max_strikes") * 16 + 10 + 48
+	out.append(Draw.fit_problem("MG9_LINING", Text.font, Text.plain(Text.t("MG9_LINING")), LINING_LABEL_W, 12))
+	# The counters share the top line: nutrients + digits left, stress + its bolts right.
+	var top := fb.get_string_size(Text.plain(Text.t("MG9_NUTRIENTS")), HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 12 + digits_w(5) \
+		+ fb.get_string_size(Text.plain(Text.t("MG9_STRESS")), HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + MinigameData.int_of(ID, "max_strikes") * 22 + 10 + 48
 	if top > BOARD.size.x - 48:
 		out.append("MG9 counters (%d px)" % int(top))
 	var legend := 0.0
 	for f in MinigameData.content(ID, "foods"):
-		legend += 36 + Text.font.get_string_size(Text.plain(Text.t(f.name)), HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+		legend += 34 + Text.font.get_string_size(Text.plain(Text.t(f.name)), HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 	if legend > BOARD.size.x - 48:
 		out.append("MG9 legend (%d px)" % int(legend))
 	return out.filter(func(x): return x != "")
 
-var cushion_x := 533.0
+
+## The mouth's centre (screen px).
+var mouth := Vector2(533, 236)
 var items: Array[Dictionary] = []
 var caught := 0
 var strikes := 0
 var resets := 0
 var speed: float = START_SPEED
-var _spawn_t := 1.0
+## The lining's drawn height, easing to the eaten count.
+var lining_h := LINING_MIN
+var _spawn_t := 0.6
 var _flash := 0.0
 var _reset_flash := 0.0
-var _mouse_x := -1.0
+var _chew := 0.0
+var _t := 0.0
+var _mouse := Vector2(-1, -1)
 
 
 func _ready() -> void:
@@ -113,18 +156,35 @@ func _send_hint() -> void:
 	hint.emit({"title": "NAME_ESTRA", "text": "MG9_HINT", "hide_button": true})
 
 
-## Spawns a falling thing: kind "food" or "bolt".
-func drop(kind: String, x: float) -> void:
-	items.append({"x": x, "y": -20.0, "kind": kind, "type": randi_range(0, FOODS.size() - 1), "rot": randf() * TAU})
+## The centre y of a lane.
+func lane_y(lane: int) -> float:
+	return FIELD.position.y + (lane + 0.5) * FIELD.size.y / LANES
 
 
-func _catch(it: Dictionary) -> void:
+## Sends a thing ("food" or "bolt") across a lane: even lanes from the left, odd from the
+## right. At = where it starts (tests); default = just off the field's side.
+func drop(kind: String, lane: int, at := NAN) -> Dictionary:
+	var left := lane % 2 == 0
+	var x := at if not is_nan(at) else (FIELD.position.x - 24 if left else FIELD.end.x + 24)
+	var it := {"x": x, "y": lane_y(lane), "kind": kind, "type": randi_range(0, FOODS.size() - 1),
+		"vx": speed * randf_range(0.75, 1.25) * (1.0 if left else -1.0)}
+	items.append(it)
+	return it
+
+
+## The lane nearest to a y (tests: a thing right at the mouth).
+func lane_at(y: float) -> int:
+	return clampi(int((y - FIELD.position.y) / (FIELD.size.y / LANES)), 0, LANES - 1)
+
+
+func _eat(it: Dictionary) -> void:
+	_chew = 0.18
 	if it.kind == "bolt":
 		strikes += 1
 		_flash = 0.4
-		Audio.play_sfx("au%d.wav" % randi_range(1, 5), 0.6)
+		Audio.play_sfx(MinigameData.sfx(ID, "zap"), 0.5)
 		if strikes >= MAX_STRIKES:
-			# Too much stress: the cushion thinned, start the round over.
+			# Too much stress: the lining thinned away, start the round over.
 			strikes = 0
 			caught = 0
 			resets += 1
@@ -133,7 +193,7 @@ func _catch(it: Dictionary) -> void:
 			items.clear()
 	else:
 		caught += 1
-		Audio.play_sfx("cink-%02d.wav" % (1 + caught % 11), 0.4)
+		Audio.play_sfx(MinigameData.sfx(ID, "eat"), 0.45)
 		if caught % SPEED_EVERY == 0:
 			speed += SPEED_STEP
 		if caught >= GOAL:
@@ -143,37 +203,39 @@ func _catch(it: Dictionary) -> void:
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
-		_mouse_x = event.position.x
+		_mouse = event.position
 
 
 func _process(delta: float) -> void:
+	_t += delta
 	_flash = maxf(0, _flash - delta)
 	_reset_flash = maxf(0, _reset_flash - delta)
+	_chew = maxf(0, _chew - delta)
+	var want: float = LINING_MIN + (LINING_MAX - LINING_MIN) * clampf(float(caught) / maxf(1, GOAL), 0, 1) * (1.0 - 0.25 * strikes)
+	lining_h += (want - lining_h) * minf(1, delta * 6)
 	if not dialog_active and not _done:
 		var d60 := minf(delta, 0.1) * 60.0
-		if _mouse_x >= 0:
-			cushion_x += (_mouse_x - cushion_x) * minf(1, 0.3 * d60)
-			if absf(_mouse_x - cushion_x) < 2:
-				_mouse_x = -1
-		if Input.is_action_pressed("move_left"):
-			cushion_x -= CUSHION_SPEED * d60
-			_mouse_x = -1
-		if Input.is_action_pressed("move_right"):
-			cushion_x += CUSHION_SPEED * d60
-			_mouse_x = -1
-		cushion_x = clampf(cushion_x, 117 + CUSHION_W / 2, 949 - CUSHION_W / 2)
+		var dir := Vector2(Input.get_axis("move_left", "move_right"), Input.get_axis("move_up", "move_down"))
+		if dir.length() > 0.2:
+			mouth += dir.limit_length(1.0) * MOUTH_SPEED * d60
+			_mouse = Vector2(-1, -1)
+		elif _mouse.x >= 0:
+			mouth += (_mouse - mouth).limit_length(MOUTH_SPEED * 2.0 * d60)
+		mouth.x = clampf(mouth.x, FIELD.position.x + 30, FIELD.end.x - 30)
+		mouth.y = clampf(mouth.y, FIELD.position.y + 20, FIELD.end.y - 20)
 		_spawn_t -= delta
 		if _spawn_t <= 0:
-			drop("bolt" if randf() < BOLT_CHANCE else "food", randf_range(150, 916))
+			drop("bolt" if randf() < BOLT_CHANCE else "food", randi_range(0, LANES - 1))
 			_spawn_t = maxf(SPAWN_MIN, SPAWN_START - caught * SPAWN_PER_CATCH)
 		for i in range(items.size() - 1, -1, -1):
 			var it: Dictionary = items[i]
-			it.y += speed * d60
-			it.rot += 0.03 * d60
-			if it.y > CUSHION_Y - 16 and it.y < CUSHION_Y + 14 and absf(it.x - cushion_x) < CUSHION_W / 2 + 8:
+			it.x += it.vx * d60
+			if absf(it.x - mouth.x) < BITE.x and absf(it.y - mouth.y) < BITE.y:
 				items.remove_at(i)
-				_catch(it)
-			elif it.y > 420:
+				_eat(it)
+				if _reset_flash > 0 and items.is_empty():
+					break
+			elif it.x < FIELD.position.x - 60 or it.x > FIELD.end.x + 60:
 				items.remove_at(i)
 	queue_redraw()
 
@@ -183,71 +245,145 @@ static func food_key(f: Dictionary) -> String:
 	return "food_" + str(f.name).trim_prefix("FOOD_").to_lower()
 
 
+## Pixel art at `pos` (its top-left), clipped to `clip` (things fly in and out at the sides).
+func _pixels(rows: Array, pos: Vector2, px: float, col: Color, a: float, clip := Rect2()) -> void:
+	for y in rows.size():
+		var row: String = rows[y]
+		for x in row.length():
+			var ch := row[x]
+			if ch == ".":
+				continue
+			var r := Rect2(pos.x + x * px, pos.y + y * px, px, px)
+			if clip.size.x > 0:
+				r = r.intersection(clip)
+				if r.size.x <= 0:
+					continue
+			var c: Color = col if ch == "x" or rows == ART.bolt else PALETTE.get(ch, col)
+			draw_rect(r, Color(c, c.a * a))
+
+
+## Snaps a position to the art's pixel grid (the field's origin), for the blocky look.
+static func snap(p: Vector2) -> Vector2:
+	return FIELD.position + ((p - FIELD.position) / PX).floor() * PX
+
+
+static func digits_w(n: int) -> float:
+	return n * 4 * 4.0 - 4.0
+
+
+## Blocky digits (3 × 5 at `px`), "/" too; returns the width.
+func _digits(s: String, pos: Vector2, px: float, col: Color) -> float:
+	var x := pos.x
+	for ch in s:
+		if ch == "/" or (ch >= "0" and ch <= "9"):
+			var bits: String = SLASH if ch == "/" else DIGITS[int(ch)]
+			for k in 15:
+				if bits[k] == "1":
+					draw_rect(Rect2(x + (k % 3) * px, pos.y + (k / 3) * px, px, px), col)
+		x += 4 * px
+	return x - pos.x - px
+
+
+const BLOB := ["..xxxx..", ".xxxxxx.", "xxwxxxxx", "xxxxxxxx", "xxxxxxxx", "xxxxxxxx", ".xxxxxx.", "..xxxx.."]
+
+
+## A thing's art: the food's own, else a blob of its colour.
+static func rows_of(name: String) -> Array:
+	return ART.get(name, BLOB)
+
+
+func _thing(it: Dictionary, a: float) -> void:
+	var p := snap(Vector2(it.x, it.y)) - Vector2(4, 4) * PX
+	var box := Rect2(p, Vector2(8, 8) * PX)
+	var key: String = "bolt" if it.kind == "bolt" else food_key(FOODS[it.type])
+	if image(key) != null:
+		# An image shows only once it is wholly on the field (no clipping of textures).
+		if FIELD.encloses(box):
+			draw_image(key, box, Color(1, 1, 1, a), "stretch")
+		return
+	if it.kind == "bolt":
+		# A bolt flickers white now and then, like the old sprites did.
+		_pixels(ART.bolt, p, PX, PALETTE.y if int(_t * 12) % 4 != 0 else PALETTE.w, a, FIELD)
+	else:
+		var f: Dictionary = FOODS[it.type]
+		_pixels(rows_of(f.name), p, PX, Color(f.col), a, FIELD)
+
+
 func _draw() -> void:
 	if not draw_backdrop():
 		draw_rect(Rect2(0, 0, 1066, 600), Color(0, 0, 0, 0.6))
 	var a := 0.5 if dialog_active else 1.0
 	var fb: Font = Text.font_bold
 	var board := BOARD
-	if not draw_image("board", board, Color(1, 1, 1, a), "stretch"):
-		Draw.panel(self, board, Color("#f0eee9", a), 16, Color("#f43f5e") if _flash > 0 else Color("#d1fae5"), 4 if _flash > 0 else 1)
-	elif _flash > 0:
-		Draw.panel(self, board, Color(0, 0, 0, 0), 16, Color("#f43f5e"), 4)
-	var bolt_img := image("bolt")
-	# Counters.
-	draw_string(fb, Vector2(board.position.x + 24, board.position.y + 34), "%s  %d / %d" % [Text.plain(Text.t("MG9_NUTRIENTS")), caught, GOAL], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#064e3b", a))
-	# Stress: three small bolts, filled per strike (the fonts have no ⚡ glyph).
+	# The console's frame: a black box, the top strip, the striped field, the lining.
+	draw_rect(board.grow(6), Color("#e11d48", a) if _flash > 0 and int(_t * 20) % 2 == 0 else Color("#0c0a09", a))
+	draw_rect(board, Color("#0c0a09", a))
+	if not draw_image("board", FIELD, Color(1, 1, 1, a), "stretch"):
+		var lh := FIELD.size.y / LANES
+		for l in LANES:
+			var c := Color("#1e1b4b") if l % 2 == 0 else Color("#312e81")
+			draw_rect(Rect2(FIELD.position.x, FIELD.position.y + l * lh, FIELD.size.x, lh), Color(c, a))
+			# A thin brighter line between the lanes.
+			draw_rect(Rect2(FIELD.position.x, FIELD.position.y + l * lh, FIELD.size.x, 2), Color("#4338ca", a * 0.6))
+	# Counters: nutrients + blocky digits left, stress + bolts right.
+	var ty := board.position.y + 30
+	var nl := Text.plain(Text.t("MG9_NUTRIENTS"))
+	draw_string(fb, Vector2(board.position.x + 24, ty), nl, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#a3e635", a))
+	var nx := board.position.x + 24 + fb.get_string_size(nl, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 12
+	_digits("%02d/%02d" % [caught, GOAL], Vector2(nx, ty - 18), 4, Color("#fde047", a))
 	var st := Text.plain(Text.t("MG9_STRESS"))
 	var sw := fb.get_string_size(st, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
-	var bx := board.end.x - 24 - MAX_STRIKES * 16
-	draw_string(fb, Vector2(bx - 10 - sw, board.position.y + 34), st, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#9f1239", a))
+	var bx := board.end.x - 24 - MAX_STRIKES * 22
+	draw_string(fb, Vector2(bx - 10 - sw, ty), st, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#fb7185", a))
+	var bolt_img := image("bolt")
 	for k in MAX_STRIKES:
-		var bc := Vector2(bx + 8 + k * 16, board.position.y + 28)
+		var ba := a * (1.0 if k < strikes else 0.3)
+		var bp := Vector2(bx + k * 22, ty - 18)
 		if bolt_img:
-			draw_texture_fit(self, bolt_img, Rect2(bc - Vector2(6, 10), Vector2(12, 20)), Color(1, 1, 1, a * (1.0 if k < strikes else 0.3)))
-			continue
-		var bp := PackedVector2Array([bc + Vector2(2, -9), bc + Vector2(-3, 1), bc + Vector2(0.5, 1), bc + Vector2(-2, 9), bc + Vector2(3.5, -1.5), bc + Vector2(0, -1.5)])
-		if k < strikes:
-			draw_colored_polygon(bp, Color("#facc15", a))
-		draw_polyline(bp + PackedVector2Array([bp[0]]), Color("#9f1239", a * (1.0 if k < strikes else 0.35)), 1.5, true)
-	# Falling things.
-	for it in items:
-		var c := Vector2(it.x, it.y)
-		# Fade in at the board's top edge instead of showing outside the board.
-		var ia: float = clampf((it.y - board.position.y - 18) / 24.0, 0, 1) * a
-		if ia <= 0:
-			continue
-		if it.kind == "bolt":
-			if bolt_img:
-				draw_texture_fit(self, bolt_img, Rect2(c - Vector2(11, 20), Vector2(22, 40)), Color(1, 1, 1, ia))
-				continue
-			var pts := PackedVector2Array([c + Vector2(4, -18), c + Vector2(-6, 2), c + Vector2(1, 2), c + Vector2(-4, 18), c + Vector2(7, -3), c + Vector2(0, -3)])
-			draw_colored_polygon(pts, Color("#facc15", ia))
-			draw_polyline(pts + PackedVector2Array([pts[0]]), Color("#a16207", ia), 1.5, true)
+			draw_texture_fit(self, bolt_img, Rect2(bp, Vector2(20, 20)), Color(1, 1, 1, ba))
 		else:
-			var f: Dictionary = FOODS[it.type]
-			draw_set_transform(c, it.rot, Vector2.ONE)
-			if not draw_image(food_key(f), Rect2(-15, -15, 30, 30), Color(1, 1, 1, ia)):
-				draw_circle(Vector2.ZERO, 13, Color(f.col, ia))
-				draw_circle(Vector2(-4, -4), 4, Color(1, 1, 1, 0.4 * ia))
-			draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
-	# The cushion (thinner with each strike).
-	var thick := 26.0 - strikes * 6
-	var cr := Rect2(cushion_x - CUSHION_W / 2, CUSHION_Y - thick / 2, CUSHION_W, thick)
-	if not draw_image("cushion", Rect2(cr.position, Vector2(cr.size.x, thick + 20)), Color(1, 1, 1, a), "stretch"):
-		Draw.panel(self, cr, Color("#f9a8d4", a), 13, Color("#be185d"), 2)
-		draw_line(Vector2(cushion_x - 10, CUSHION_Y + thick / 2), Vector2(cushion_x - 10, CUSHION_Y + thick / 2 + 20), Color("#be185d", a), 3)
-		draw_line(Vector2(cushion_x + 10, CUSHION_Y + thick / 2), Vector2(cushion_x + 10, CUSHION_Y + thick / 2 + 20), Color("#be185d", a), 3)
-	# Legend (under the counters).
+			_pixels(ART.bolt, bp, 2.5, PALETTE.y, ba)
+	# Legend.
 	var lx := board.position.x + 24
+	var ly := board.position.y + 42
 	for f in FOODS:
-		if not draw_image(food_key(f), Rect2(lx, board.position.y + 48, 16, 16), Color(1, 1, 1, a)):
-			draw_circle(Vector2(lx + 8, board.position.y + 56), 7, Color(f.col, a))
+		if not draw_image(food_key(f), Rect2(lx, ly, 16, 16), Color(1, 1, 1, a), "stretch"):
+			_pixels(rows_of(f.name), Vector2(lx, ly), 2, Color(f.col), a)
 		var nm := Text.plain(Text.t(f.name))
-		draw_string(Text.font, Vector2(lx + 20, board.position.y + 61), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#065f46", a))
-		lx += 36 + Text.font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+		draw_string(Text.font, Vector2(lx + 20, ly + 13), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#d6d3d1", a))
+		lx += 34 + Text.font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+	# The flying things.
+	for it in items:
+		_thing(it, a)
+	# The mouth: chews after a bite, otherwise opens and shuts slowly.
+	var shut := _chew > 0.06 or (_chew <= 0 and int(_t * 4) % 3 == 2)
+	var sick := _flash > 0
+	var mp := snap(mouth) - Vector2(6, 4) * PX
+	var mbox := Rect2(mp, Vector2(12, 8) * PX)
+	if not draw_image("mouth_shut" if shut else "mouth", mbox, Color(1, 1, 1, a) if not sick else Color(0.6, 1, 0.4, a), "stretch"):
+		var mrows: Array = ART.mouth_shut if shut else ART.mouth
+		if sick:
+			_pixels(mrows.map(func(r): return r.replace("r", "x")), mp, PX, Color("#65a30d"), a)
+		else:
+			_pixels(mrows, mp, PX, PALETTE.r, a)
+	# The lining: pink stripes, thicker with every nutrient.
+	var lbot := board.end.y - 4
+	var lr := Rect2(board.position.x + 8, lbot - lining_h, board.size.x - 16, lining_h)
+	if not draw_image("lining", lr, Color(1, 1, 1, a), "stretch"):
+		var stripe := 4.0
+		var n := int(ceilf(lining_h / stripe))
+		for s in n:
+			var y0: float = lbot - (s + 1) * stripe
+			var h := stripe
+			if y0 < lr.position.y:
+				h -= lr.position.y - y0
+				y0 = lr.position.y
+			draw_rect(Rect2(lr.position.x, y0, lr.size.x, h), Color(Color("#f472b6") if s % 2 == 0 else Color("#fbcfe8"), a))
+	var ll := Text.plain(Text.t("MG9_LINING"))
+	draw_string(Text.font, Vector2(lr.position.x + 6, lr.position.y - 4), ll, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#f9a8d4", a))
 	if _reset_flash > 0:
-		var r := Rect2(1066 / 2 - 230, 200, 460, 70)
+		var r := Rect2(1066 / 2.0 - 230, 200, 460, 70)
 		if not draw_image("reset_note", r, Color(1, 1, 1, a), "stretch"):
-			Draw.panel(self, r, Color("#fff1f2", a), 12, Color("#f43f5e"), 3)
-		draw_multiline_string(fb, Vector2(r.position.x + 18, r.position.y + 28), Text.plain(Text.t("MG9_RESET")), HORIZONTAL_ALIGNMENT_LEFT, RESET_W, 14, 2, Color("#9f1239", a))
+			draw_rect(r.grow(4), Color("#e11d48", a))
+			draw_rect(r, Color("#0c0a09", a))
+		draw_multiline_string(fb, Vector2(r.position.x + 18, r.position.y + 28), Text.plain(Text.t("MG9_RESET")), HORIZONTAL_ALIGNMENT_LEFT, RESET_W, 14, 2, Color("#fecdd3", a))

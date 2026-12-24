@@ -1757,20 +1757,37 @@ func _run() -> void:
 	await finish_dialog("mg9_start")
 	var cg: CatchGame = main.minigame
 	cg.items.clear()
-	cg.drop("food", cg.cushion_x)
-	cg.items[0].y = CatchGame.CUSHION_Y - 10
+	cg._spawn_t = 99.0
+	# The mouth moves on both axes; things fly across their lanes, even ones from the left.
+	var cg_m0 := cg.mouth
+	Input.action_press("move_up")
+	Input.action_press("move_right")
+	await frames(6)
+	Input.action_release("move_up")
+	Input.action_release("move_right")
+	check(cg.mouth.y < cg_m0.y and cg.mouth.x > cg_m0.x, "the mouth moves up and sideways")
+	var cg_it: Dictionary = cg.drop("food", 0)
+	var cg_x0: float = cg_it.x
+	await frames(3)
+	check(cg_it.vx > 0 and cg_it.x > cg_x0 and cg.drop("bolt", 1).vx < 0, "things fly across their lanes (even from the left, odd from the right)")
+	cg.items.clear()
+	cg.drop("food", cg.lane_at(cg.mouth.y), cg.mouth.x).y = cg.mouth.y
 	await frames(2)
-	check(cg.caught == 1, "food on the cushion counts")
+	check(cg.caught == 1, "food the mouth reaches is eaten")
+	cg.drop("food", cg.lane_at(cg.mouth.y), cg.mouth.x + 200).y = cg.mouth.y
+	cg.items.back().vx = 0.0
+	await frames(2)
+	check(cg.caught == 1 and cg.items.size() == 1, "food away from the mouth is not")
+	cg.items.clear()
 	for i in 3:
-		cg.drop("bolt", cg.cushion_x)
-		cg.items[cg.items.size() - 1].y = CatchGame.CUSHION_Y - 10
+		cg.drop("bolt", cg.lane_at(cg.mouth.y), cg.mouth.x).y = cg.mouth.y
 		await frames(2)
 	check(cg.caught == 0 and cg.resets == 1, "three lightning strikes restart the round")
 	for i in cg.GOAL:
 		cg.items.clear()
-		cg.drop("food", cg.cushion_x)
-		cg.items[0].y = CatchGame.CUSHION_Y - 10
+		cg.drop("food", cg.lane_at(cg.mouth.y), cg.mouth.x).y = cg.mouth.y
 		await frames(2)
+	check(cg.lining_h > CatchGame.LINING_MIN + 10, "the lining grows with what she ate")
 	check(cg.caught >= cg.GOAL, "twenty nutrients caught")
 	await finish_dialog("mg9_after")
 	await frames(3)
@@ -4040,10 +4057,9 @@ func _minigame_image_slots() -> void:
 			mg.done_round()
 		elif mis_g is CatchGame:
 			var cg: CatchGame = mis_g
-			cg.drop("bolt", 300)
-			cg.drop("food", 500)
-			cg.items[0].y = 200.0
-			cg.items[1].y = 200.0
+			cg.drop("bolt", 0, 300)
+			cg.drop("food", 1, 500)
+			cg.drop("food", 2, CatchGame.FIELD.position.x + 4)
 			cg.strikes = 1
 			cg._flash = 0.3
 			cg._reset_flash = 1.0

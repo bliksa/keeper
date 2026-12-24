@@ -268,6 +268,11 @@ drop low/high, `+` sun piece, `<` `>` side trap (thorny vine),
 `A` next stage, `a–z` dialog. `build_course()` reads it (`rows`, or
 `Game.current_level_rows(4)`).
 
+mg9 (`CatchGame`) looks like an early home console: a pixel-art mouth (`ART`, `PX`, `snap`) moves on both
+axes (arrows / D-pad / stick / mouse) and eats the nutrients flying across `lanes` (even from the left, odd from
+the right, `drop(kind, lane, at)`); lightning = a strike (3 restart the round); the pink lining at the bottom
+(`lining_h`, `MG9_LINING`) grows with what she ate; blocky digits (`_digits`), square-wave blips
+(`assets/audio/mg9_chomp/zap/win.wav`).
 The sun (HUD top-left where the cave's iron nut is, `SpriteArt.draw_sun`; water = the hydration pill top-right, `draw_water_pill`, where the cave's breath is) has 12 triangular slices; each
 `+` fills one (`sun`). Every `SUN_PER_GAME` = 3 pieces `sun_game(n)` → Main opens
 mg8 (memory) / mg9 (catch) / mg10 (pairs) and `_back_to_cave` calls `after_minigame()` (next stage

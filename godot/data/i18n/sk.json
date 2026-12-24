@@ -234,8 +234,8 @@
  "DIA_M12": "Pekne. Estrogén môže pamäti a sústredeniu trochu pomôcť, ale výskum ukazuje malé rozdiely a každá to má inak.",
  "DIA_M13": "Každá fáza cyklu má svoju silu. Táto je dobrá na začínanie nových vecí.",
  "DIA_M14": "Tvoje telo buduje v maternici novú výstelku: mäkkú, dobre vyživenú perinku. Potrebuje dobré jedlo.",
- "DIA_M15": "Chytaj na podušku strukoviny, orechy, zeleninu, ryby a ovocie. Vyhýbaj sa bleskom: to je stres a podušku stenčuje.",
- "DIA_M16": "Poduška je hrubá a plná. To je endometrium: bezpečná, výživná vrstva, ktorú telo stavia každý cyklus.",
+ "DIA_M15": "Zjedz strukoviny, orechy, zeleninu, ryby a ovocie, ktoré letia okolo. Vyhni sa bleskom: to je stres a výstelku stenčuje.",
+ "DIA_M16": "Výstelka je hrubá a plná. To je endometrium: bezpečná, výživná vrstva, ktorú telo stavia každý cyklus.",
  "DIA_M17": "Veľký stres to narúša. Telo ho vyhodnotí ako nebezpečenstvo a môže oddialiť ovuláciu. Tak jedz dobre a rob si prestávky.",
  "DIA_M18": "Telo ti počas tejto fázy posiela signály. Priraď ku každému, čo znamená.",
  "DIA_M19": "Čítaš svoje telo dobre. Nie každá dvojica musela sedieť na prvý raz; ide o to spomaliť a všímať si.",
@@ -250,10 +250,10 @@
  "SCENE_ROOM": "Kyrina izba",
  "SCENE_BAG": "Školská taška",
  "SCENE_MARKET": "Na trhu",
- "MG9_HINT": "Podušku posúvaš <KB>← →</KB><GP>D-padom</GP> alebo myšou. Chytaj jedlo, vyhýbaj sa bleskom.",
+ "MG9_HINT": "Ústami hýbeš <KB>šípkami</KB><GP>D-padom</GP> alebo myšou. Zjedz jedlo, vyhni sa bleskom.",
  "MG9_NUTRIENTS": "Živiny",
  "MG9_STRESS": "Stres",
- "MG9_RESET": "Priveľa stresu! Poduška sa stenčila. Ešte raz od začiatku.",
+ "MG9_RESET": "Priveľa stresu! Výstelka sa stenčila. Ešte raz od začiatku.",
  "FOOD_BEANS": "Strukoviny",
  "FOOD_NUTS": "Orechy",
  "FOOD_VEG": "Zelenina",
@@ -460,5 +460,6 @@
  "END_PHASE_3": "Vaječník uvoľní vajíčko: plodné sú najmä dni tesne predtým a samotný deň ovulácie.",
  "END_PHASE_4": "Velí progesterón; ak pred menštruáciou príde PMS, pomáha oddych a láskavosť k sebe.",
  "END_CLOSING": "Cyklus sa začína odznova a ty ho už poznáš.",
- "END_NOTE": "Každé telo má svoj rytmus: cyklus málokedy trvá presne 28 dní."
+ "END_NOTE": "Každé telo má svoj rytmus: cyklus málokedy trvá presne 28 dní.",
+ "MG9_LINING": "Výstelka"
 }
