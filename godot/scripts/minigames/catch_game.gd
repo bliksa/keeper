@@ -20,6 +20,9 @@ var SPAWN_MIN: float = MinigameData.num(ID, "spawn_min")
 var SPAWN_PER_CATCH: float = MinigameData.num(ID, "spawn_per_catch")
 var MOUTH_SPEED: float = MinigameData.num(ID, "mouth_speed")
 var LANES: int = MinigameData.int_of(ID, "lanes")
+var THING: float = MinigameData.num(ID, "thing_size")
+var MOUTH := Vector2(MinigameData.num(ID, "mouth_w"), MinigameData.num(ID, "mouth_h"))
+var SPIN: float = deg_to_rad(MinigameData.num(ID, "spin"))
 var FOODS: Array = MinigameData.content(ID, "foods")
 
 
@@ -37,6 +40,10 @@ static func data_schema() -> Dictionary:
 			{"key": "spawn_min", "default": 0.4, "min": 0.1, "max": 3.0, "step": 0.05, "tip": "The shortest time between flying things"},
 			{"key": "spawn_per_catch", "default": 0.02, "min": 0.0, "max": 0.2, "step": 0.01, "tip": "Seconds less between flying things per nutrient eaten"},
 			{"key": "mouth_speed", "default": 6.0, "min": 2.0, "max": 20.0, "step": 0.5, "tip": "The mouth's speed with the keys / stick (px per frame at 60 fps)"},
+			{"key": "thing_size", "default": 40, "min": 20, "max": 90, "step": 1, "tip": "How big the flying things are on screen (px; their images are fitted into this square)"},
+			{"key": "mouth_w", "default": 60, "min": 30, "max": 160, "step": 1, "tip": "The mouth's width on screen (px; its images are fitted into mouth_w × mouth_h)"},
+			{"key": "mouth_h", "default": 40, "min": 20, "max": 120, "step": 1, "tip": "The mouth's height on screen (px)"},
+			{"key": "spin", "default": 0, "min": 0, "max": 360, "step": 5, "tip": "How fast the food images turn as they fly (degrees per second; 0 = upright)"},
 			{"key": "lanes", "default": 6, "min": 3, "max": 8, "step": 1, "tip": "Lanes the things fly in (even lanes left → right, odd right → left)"},
 		],
 		"content": [
@@ -48,16 +55,20 @@ static func data_schema() -> Dictionary:
 		],
 		"assets": [
 			{"key": "background", "kind": "image", "default": "", "tip": "Full-screen backdrop, 1066 × 600 (cropped to fill); empty = the game dimmed behind"},
-			{"key": "board", "kind": "image", "default": "", "tip": "The playfield behind the lanes, 832 × 300 (stretched; empty = the striped field)"},
-			{"key": "food_beans", "kind": "image", "default": "", "tip": "The beans (FOOD_BEANS), square, 40 × 40 or a multiple (pixel art reads best; also its legend icon)"},
-			{"key": "food_nuts", "kind": "image", "default": "", "tip": "The nuts (FOOD_NUTS), square, 40 × 40 or a multiple"},
-			{"key": "food_veg", "kind": "image", "default": "", "tip": "The vegetables (FOOD_VEG), square, 40 × 40 or a multiple"},
-			{"key": "food_fish", "kind": "image", "default": "", "tip": "The fish (FOOD_FISH), square, 40 × 40 or a multiple"},
-			{"key": "food_fruit", "kind": "image", "default": "", "tip": "The fruit (FOOD_FRUIT), square, 40 × 40 or a multiple"},
-			{"key": "bolt", "kind": "image", "default": "", "tip": "The lightning (stress), square, 40 × 40 (also the stress counter's bolts, faint when not yet struck)"},
-			{"key": "mouth", "kind": "image", "default": "", "tip": "The mouth open, 60 × 40 (3:2; the player)"},
-			{"key": "mouth_shut", "kind": "image", "default": "", "tip": "The mouth shut (chewing), 60 × 40 (3:2)"},
-			{"key": "lining", "kind": "image", "default": "", "tip": "The lining at the bottom, 832 × 48 (stretched; it grows from a thin line to this with every nutrient)"},
+			{"key": "frame", "kind": "image", "default": "", "tip": "The console box round everything, 844 × 430 (stretched; drawn behind the counters, the field and the lining; empty = a black box)"},
+			{"key": "hud_strip", "kind": "image", "default": "", "tip": "The strip at the top behind the counters and the legend, 832 × 70 (stretched; the text is drawn over it)"},
+			{"key": "board", "kind": "image", "default": "", "tip": "The field the things fly across, 832 × 300 (stretched; empty = the striped lanes)"},
+			{"key": "food_beans", "kind": "image", "default": "", "tip": "The beans (FOOD_BEANS), square, e.g. 128 × 128, transparent around (shown thing_size; also its legend icon)"},
+			{"key": "food_nuts", "kind": "image", "default": "", "tip": "The nuts (FOOD_NUTS), square, e.g. 128 × 128, transparent around"},
+			{"key": "food_veg", "kind": "image", "default": "", "tip": "The vegetables (FOOD_VEG), square, e.g. 128 × 128, transparent around"},
+			{"key": "food_fish", "kind": "image", "default": "", "tip": "The fish (FOOD_FISH), square, e.g. 128 × 128, transparent around"},
+			{"key": "food_fruit", "kind": "image", "default": "", "tip": "The fruit (FOOD_FRUIT), square, e.g. 128 × 128, transparent around"},
+			{"key": "bolt", "kind": "image", "default": "", "tip": "The lightning (stress), square, e.g. 128 × 128, transparent around (also the stress counter, faint when not yet struck)"},
+			{"key": "strike", "kind": "image", "default": "", "tip": "The stress counter's mark, square, e.g. 64 × 64 (faint = not yet struck; empty = the bolt)"},
+			{"key": "mouth", "kind": "image", "default": "", "tip": "The mouth open (the player), e.g. 180 × 120 (fitted into mouth_w × mouth_h)"},
+			{"key": "mouth_shut", "kind": "image", "default": "", "tip": "The mouth shut, chewing after a bite and now and then while open, same size as mouth"},
+			{"key": "mouth_hurt", "kind": "image", "default": "", "tip": "The mouth after lightning (0.4 s), same size as mouth (empty = the mouth tinted green)"},
+			{"key": "lining", "kind": "image", "default": "", "tip": "The full lining at the bottom, 832 × 48 (it rises from below as she eats: only its top part shows at first)"},
 			{"key": "reset_note", "kind": "image", "default": "", "tip": "The note after too much stress, 460 × 70 (stretched; its text drawn over it)"},
 			{"key": "eat", "kind": "sound", "default": "mg9_chomp.wav", "tip": "A nutrient eaten"},
 			{"key": "zap", "kind": "sound", "default": "mg9_zap.wav", "tip": "Lightning eaten (a strike)"},
@@ -77,8 +88,9 @@ const LINING_MAX := 48.0
 const LINING_MIN := 4.0
 ## One art pixel on screen (things are 8 × 8 of them, the mouth 12 × 8).
 const PX := 5.0
-## The mouth's hitbox (half sizes) around its centre.
-const BITE := Vector2(34, 24)
+## The mouth's hitbox (half sizes) around its centre: the mouth's half size plus a bit of the thing.
+func bite() -> Vector2:
+	return MOUTH * Vector2(0.4, 0.35) + Vector2(THING, THING) * 0.25
 ## The reset note (14 px, 2 lines) is RESET_W wide.
 const RESET_W := 460.0 - 36
 const LINING_LABEL_W := 220.0
@@ -165,7 +177,7 @@ func lane_y(lane: int) -> float:
 ## right. At = where it starts (tests); default = just off the field's side.
 func drop(kind: String, lane: int, at := NAN) -> Dictionary:
 	var left := lane % 2 == 0
-	var x := at if not is_nan(at) else (FIELD.position.x - 24 if left else FIELD.end.x + 24)
+	var x := at if not is_nan(at) else (FIELD.position.x - THING / 2 - 4 if left else FIELD.end.x + THING / 2 + 4)
 	var it := {"x": x, "y": lane_y(lane), "kind": kind, "type": randi_range(0, FOODS.size() - 1),
 		"vx": speed * randf_range(0.75, 1.25) * (1.0 if left else -1.0)}
 	items.append(it)
@@ -221,8 +233,8 @@ func _process(delta: float) -> void:
 			_mouse = Vector2(-1, -1)
 		elif _mouse.x >= 0:
 			mouth += (_mouse - mouth).limit_length(MOUTH_SPEED * 2.0 * d60)
-		mouth.x = clampf(mouth.x, FIELD.position.x + 30, FIELD.end.x - 30)
-		mouth.y = clampf(mouth.y, FIELD.position.y + 20, FIELD.end.y - 20)
+		mouth.x = clampf(mouth.x, FIELD.position.x + MOUTH.x / 2, FIELD.end.x - MOUTH.x / 2)
+		mouth.y = clampf(mouth.y, FIELD.position.y + MOUTH.y / 2, FIELD.end.y - MOUTH.y / 2)
 		_spawn_t -= delta
 		if _spawn_t <= 0:
 			drop("bolt" if randf() < BOLT_CHANCE else "food", randi_range(0, LANES - 1))
@@ -230,12 +242,12 @@ func _process(delta: float) -> void:
 		for i in range(items.size() - 1, -1, -1):
 			var it: Dictionary = items[i]
 			it.x += it.vx * d60
-			if absf(it.x - mouth.x) < BITE.x and absf(it.y - mouth.y) < BITE.y:
+			if absf(it.x - mouth.x) < bite().x and absf(it.y - mouth.y) < bite().y:
 				items.remove_at(i)
 				_eat(it)
 				if _reset_flash > 0 and items.is_empty():
 					break
-			elif it.x < FIELD.position.x - 60 or it.x > FIELD.end.x + 60:
+			elif it.x < FIELD.position.x - THING - 20 or it.x > FIELD.end.x + THING + 20:
 				items.remove_at(i)
 	queue_redraw()
 
@@ -292,21 +304,37 @@ static func rows_of(name: String) -> Array:
 	return ART.get(name, BLOB)
 
 
-func _thing(it: Dictionary, a: float) -> void:
-	var p := snap(Vector2(it.x, it.y)) - Vector2(4, 4) * PX
-	var box := Rect2(p, Vector2(8, 8) * PX)
-	var key: String = "bolt" if it.kind == "bolt" else food_key(FOODS[it.type])
-	if image(key) != null:
-		# An image shows only once it is wholly on the field (no clipping of textures).
-		if FIELD.encloses(box):
-			draw_image(key, box, Color(1, 1, 1, a), "stretch")
+## A texture fitted (contain) into `rect`, the part outside `clip` cut off (things fly in at the sides).
+func _tex_clipped(tex: Texture2D, rect: Rect2, clip: Rect2, mod: Color) -> void:
+	var ts := tex.get_size()
+	var k := minf(rect.size.x / ts.x, rect.size.y / ts.y)
+	var r := Rect2(rect.position + (rect.size - ts * k) / 2, ts * k)
+	var c := r.intersection(clip)
+	if c.size.x <= 0 or c.size.y <= 0:
 		return
+	draw_texture_rect_region(tex, c, Rect2((c.position - r.position) / k, c.size / k), mod)
+
+
+func _thing(it: Dictionary, a: float) -> void:
+	var key: String = "bolt" if it.kind == "bolt" else food_key(FOODS[it.type])
+	var tex := image(key)
+	if tex != null:
+		var box := Rect2(Vector2(it.x, it.y) - Vector2(THING, THING) / 2, Vector2(THING, THING))
+		if SPIN > 0 and it.kind != "bolt" and FIELD.encloses(box):
+			draw_set_transform(Vector2(it.x, it.y), _t * SPIN * (1.0 if it.vx > 0 else -1.0), Vector2.ONE)
+			draw_texture_fit(self, tex, Rect2(-box.size / 2, box.size), Color(1, 1, 1, a))
+			draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+		else:
+			_tex_clipped(tex, box, FIELD, Color(1, 1, 1, a))
+		return
+	var px := THING / 8.0
+	var p := snap(Vector2(it.x, it.y)) - Vector2(4, 4) * px
 	if it.kind == "bolt":
 		# A bolt flickers white now and then, like the old sprites did.
-		_pixels(ART.bolt, p, PX, PALETTE.y if int(_t * 12) % 4 != 0 else PALETTE.w, a, FIELD)
+		_pixels(ART.bolt, p, px, PALETTE.y if int(_t * 12) % 4 != 0 else PALETTE.w, a, FIELD)
 	else:
 		var f: Dictionary = FOODS[it.type]
-		_pixels(rows_of(f.name), p, PX, Color(f.col), a, FIELD)
+		_pixels(rows_of(f.name), p, px, Color(f.col), a, FIELD)
 
 
 func _draw() -> void:
@@ -316,8 +344,14 @@ func _draw() -> void:
 	var fb: Font = Text.font_bold
 	var board := BOARD
 	# The console's frame: a black box, the top strip, the striped field, the lining.
-	draw_rect(board.grow(6), Color("#e11d48", a) if _flash > 0 and int(_t * 20) % 2 == 0 else Color("#0c0a09", a))
-	draw_rect(board, Color("#0c0a09", a))
+	var flash_on := _flash > 0 and int(_t * 20) % 2 == 0
+	if draw_image("frame", board.grow(6), Color(1, 1, 1, a), "stretch"):
+		if flash_on:
+			draw_rect(board.grow(6), Color("#e11d48", a), false, 6)
+	else:
+		draw_rect(board.grow(6), Color("#e11d48", a) if flash_on else Color("#0c0a09", a))
+		draw_rect(board, Color("#0c0a09", a))
+	draw_image("hud_strip", Rect2(board.position, Vector2(board.size.x, TOP_H)), Color(1, 1, 1, a), "stretch")
 	if not draw_image("board", FIELD, Color(1, 1, 1, a), "stretch"):
 		var lh := FIELD.size.y / LANES
 		for l in LANES:
@@ -335,7 +369,7 @@ func _draw() -> void:
 	var sw := fb.get_string_size(st, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 	var bx := board.end.x - 24 - MAX_STRIKES * 22
 	draw_string(fb, Vector2(bx - 10 - sw, ty), st, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#fb7185", a))
-	var bolt_img := image("bolt")
+	var bolt_img := image("strike") if image("strike") else image("bolt")
 	for k in MAX_STRIKES:
 		var ba := a * (1.0 if k < strikes else 0.3)
 		var bp := Vector2(bx + k * 22, ty - 18)
@@ -358,18 +392,27 @@ func _draw() -> void:
 	# The mouth: chews after a bite, otherwise opens and shuts slowly.
 	var shut := _chew > 0.06 or (_chew <= 0 and int(_t * 4) % 3 == 2)
 	var sick := _flash > 0
-	var mp := snap(mouth) - Vector2(6, 4) * PX
-	var mbox := Rect2(mp, Vector2(12, 8) * PX)
-	if not draw_image("mouth_shut" if shut else "mouth", mbox, Color(1, 1, 1, a) if not sick else Color(0.6, 1, 0.4, a), "stretch"):
+	var mbox := Rect2(mouth - MOUTH / 2, MOUTH)
+	var mkey := "mouth_hurt" if sick and image("mouth_hurt") else ("mouth_shut" if shut else "mouth")
+	var mtint := Color(0.6, 1, 0.4, a) if sick and mkey != "mouth_hurt" else Color(1, 1, 1, a)
+	if not draw_image(mkey, mbox, mtint, "contain"):
+		var mpx := minf(MOUTH.x / 12.0, MOUTH.y / 8.0)
+		var mp := snap(mouth) - Vector2(6, 4) * mpx
 		var mrows: Array = ART.mouth_shut if shut else ART.mouth
 		if sick:
-			_pixels(mrows.map(func(r): return r.replace("r", "x")), mp, PX, Color("#65a30d"), a)
+			_pixels(mrows.map(func(r): return r.replace("r", "x")), mp, mpx, Color("#65a30d"), a)
 		else:
-			_pixels(mrows, mp, PX, PALETTE.r, a)
+			_pixels(mrows, mp, mpx, PALETTE.r, a)
 	# The lining: pink stripes, thicker with every nutrient.
 	var lbot := board.end.y - 4
 	var lr := Rect2(board.position.x + 8, lbot - lining_h, board.size.x - 16, lining_h)
-	if not draw_image("lining", lr, Color(1, 1, 1, a), "stretch"):
+	var ltex := image("lining")
+	if ltex:
+		# Full width; only its top part shows while it is thin (it rises from below).
+		var lts := ltex.get_size()
+		var lk := lr.size.x / lts.x
+		draw_texture_rect_region(ltex, lr, Rect2(0, 0, lts.x, minf(lts.y, lr.size.y / lk)), Color(1, 1, 1, a))
+	else:
 		var stripe := 4.0
 		var n := int(ceilf(lining_h / stripe))
 		for s in n:

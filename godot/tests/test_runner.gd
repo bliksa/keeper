@@ -4060,7 +4060,10 @@ func _minigame_image_slots() -> void:
 			cg.drop("bolt", 0, 300)
 			cg.drop("food", 1, 500)
 			cg.drop("food", 2, CatchGame.FIELD.position.x + 4)
+			cg.drop("bolt", 3, CatchGame.FIELD.end.x - 6)
 			cg.strikes = 1
+			cg.lining_h = 20.0
+			cg._chew = 0.1
 			cg._flash = 0.3
 			cg._reset_flash = 1.0
 		elif mis_g is PairsGame:
